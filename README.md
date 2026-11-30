@@ -42,7 +42,22 @@ By default, a browser window will open at http://localhost:3000.
 
 ### Documentation Versions for KServe Releases
 
-Each release of the KServe docs is available in the website (starting with 0.3) and their source files are stored in branches of this repo. Take a look at the [release process](https://github.com/kserve/kserve/blob/master/release/RELEASE_PROCESS_v2.md) for more information.
+Each release of the KServe docs is available on the website (starting with 0.11). The releases currently maintained in this repo are served from the versioned snapshots under `/versioned_docs/` (see `versions.json` for the list). Releases earlier than those are frozen on the [archive site](https://kserve.github.io/archive/) (starting from 0.7) and are no longer updated. Take a look at the [release process](https://github.com/kserve/kserve/blob/master/release/RELEASE_PROCESS_v2.md) for more information.
+
+#### Updating Docs for an Existing Release
+
+The versioned docs under `/versioned_docs/version-X.Y/` are frozen snapshots cut at release time and are never regenerated. The `/docs/` directory only feeds the `nightly` (current) version, and the website is built exclusively from the `main` branch — so editing `/docs/` or a release branch does not change an already-published version.
+
+These instructions apply to releases listed in `versions.json` (currently `0.16` through `0.21`). Releases earlier than those are frozen on the [archive site](https://kserve.github.io/archive/) and are not updated through this procedure.
+
+To fix a doc in one of these releases (for example, `0.18`):
+
+1. Edit the file under `/versioned_docs/version-0.18/` — this is the only way to change what users see on the 0.18 site.
+2. If the same issue exists in other maintained versions and in `nightly`, apply the same edit separately to those `/versioned_docs/` copies and to `/docs/`.
+3. If the change moves a doc to a different path, also update the corresponding entry in `/versioned_sidebars/version-0.18-sidebars.json`.
+4. Open a single PR against `main` — no release-branch involvement is needed.
+
+Before opening the PR, run `npm run build` locally to make sure the change does not break the build for the versioned copy.
 
 ## Contributing to Docs
 
