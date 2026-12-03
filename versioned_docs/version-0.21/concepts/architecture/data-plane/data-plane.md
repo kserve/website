@@ -20,17 +20,12 @@ KServe also supports advanced features like model ensembling, A/B testing by com
 
 ## Architecture
 
-:::note 
+:::note
 
-This documentation uses tabs to separate information about Generative Inference (for large language models and generative AI) and Predictive Inference (for traditional ML models). Click the tabs above to switch between these different architectures.
+This page covers both **Generative Inference** (large language models and generative AI) and **Predictive Inference** (traditional ML models). Jump to [Generative Inference Architecture](#generative-inference-architecture) or [Predictive Inference Architecture](#predictive-inference-architecture).
 
 :::
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
-
-<Tabs groupId="inference-type" defaultValue="generative">
-<TabItem value="generative" label="Generative Inference">
 
 ### Generative Inference Architecture
 
@@ -80,7 +75,7 @@ For larger models requiring distributed processing:
 - **Distributed KV Cache**: Shared memory system for model key-value pairs
 - **Model Registry / Huggingface Hub / GCS / Azure / S3**: Multiple model storage options including cloud storage integrations
 
-### Traffic Flow
+### Generative Traffic Flow {#generative-traffic-flow}
 There are two main request flows for generative inference: standard inference for simpler models and distributed inference for larger models. Both paths support streaming responses, which is crucial for LLM applications to provide low-latency user experiences.
 
 The following sequence diagram illustrates how requests flow through the KServe generative inference data plane components.
@@ -136,9 +131,6 @@ sequenceDiagram
     end
 ```
 
-</TabItem>
-<TabItem value="predictive" label="Predictive Inference">
-
 ### Predictive Inference Architecture
 
 The InferenceService Data Plane architecture for predictive models consists of a static graph of components which coordinate requests for a single model. Advanced features such as Ensembling, A/B testing, and Multi-Arm-Bandits can be achieved by composing InferenceServices together.
@@ -182,7 +174,7 @@ Manages traffic routing and protocol translation:
 - **Traffic Splitting**: Enables canary deployments and A/B testing
 - **API Translation**: Converts between different protocol versions
 
-### Traffic Flow
+### Predictive Traffic Flow {#predictive-traffic-flow}
 
 The following diagram illustrates how requests flow through the KServe data plane components:
 
@@ -219,13 +211,11 @@ sequenceDiagram
 ```
 
 This sequence diagram shows the two main request paths for predictive inference: prediction and explanation. Both paths leverage the transformer for pre and post-processing, but explanation requests include an additional component to generate model explanations.
-</TabItem>
-</Tabs>
 
 ## Data Plane Protocols
 
-<Tabs groupId="inference-type" defaultValue="generative">
-<TabItem value="generative" label="Generative Inference">
+### Generative Inference Protocols
+
 
 KServe supports popular API protocols for generative models, primarily based on the OpenAI API specification, which has become a de facto standard for large language model (LLM) inference.
 
@@ -326,8 +316,8 @@ POST /v1/embeddings
 - **System Instructions**: Ability to set behavior constraints
 - **Token Management**: Tracking token usage for quota/billing
 
-</TabItem>
-<TabItem value="predictive" label="Predictive Inference">
+### Predictive Inference Protocols
+
 
 KServe supports two versions of its data plane for predictive models: V1 and V2 (Open Inference Protocol). V1 protocol offers a standard prediction workflow with HTTP/REST. The V2 protocol addresses performance and generality concerns across many model frameworks and servers, and includes gRPC support.
 
@@ -342,10 +332,10 @@ KServe supports two versions of its data plane for predictive models: V1 and V2 
 > **Note**: Detailed API references for the protocols are available in the [V1 Protocol](./v1-protocol.md) and [V2 Protocol](./v2-protocol/v2-protocol.md) documentation.
 
 
-### V1 Protocol Details
+#### V1 Protocol Details
 KServe's V1 protocol offers a standardized prediction workflow across all model frameworks. This protocol provides an explain functionality and flexible schema options that can be suitable for various use cases.
 
-#### API Definitions
+##### API Definitions
 
 | API         | Definition                                                                                                                                                                                                                       |
 |-------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -354,7 +344,7 @@ KServe's V1 protocol offers a standardized prediction workflow across all model 
 | Model Ready | The "model ready" health API indicates if a specific model is ready for inferencing. If the model(s) is downloaded and ready to serve requests, the model ready endpoint returns the list of accessible &lt;model_name&gt;(s).   |
 | List Models | The "models" API exposes a list of models in the model registry.                                                                                                                                                                 |
 
-#### Request and Response Payloads
+##### Request and Response Payloads
 
 | API         | Request Payload       | Response Payload                              |
 |-------------|-----------------------|-----------------------------------------------|
@@ -365,7 +355,7 @@ KServe's V1 protocol offers a standardized prediction workflow across all model 
 
 *Note: Payload is optional.
 
-### Open Inference Protocol (V2 Protocol)
+#### Open Inference Protocol (V2 Protocol)
 For an inference server to be compliant with the V2 protocol, it must implement the health, metadata, and inference V2 APIs. A compliant server may implement the HTTP/REST API and/or the gRPC API.
 
 The Open Inference Protocol includes comprehensive support for:
@@ -380,7 +370,7 @@ The Open Inference Protocol includes comprehensive support for:
 - **Server Metadata**: Detailed server information and capabilities
 - **Data Type Support**: Support for various data types and tensor formats.
 
-#### Binary Tensor Data Extension
+##### Binary Tensor Data Extension
 The Binary Tensor Data Extension allows clients to send and receive tensor data in a binary format in the body of an HTTP/REST request. This extension is particularly useful for:
 
 - Sending and receiving FP16 data
@@ -393,11 +383,9 @@ Binary data is organized in little-endian byte order, row major, without stride 
 - `binary_data`: Boolean flag to request output as binary data
 - `binary_data_output`: Boolean flag to request all outputs in binary format
 
-#### gRPC Implementation
+##### gRPC Implementation
 The gRPC implementation offers a high-performance alternative with strong typing and efficient binary communication. It includes the same functional endpoints as the REST API but with the performance advantages of gRPC.
 
-</TabItem>
-</Tabs>
 
 
 ## Next Steps
