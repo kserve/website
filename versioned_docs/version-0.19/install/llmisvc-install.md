@@ -132,24 +132,81 @@ To test your LLMInferenceService installation with a sample, see the [Getting St
 
 ### Helm
 
+#### Remove the add-on
+
+Use this procedure if you installed LLMInferenceService as an add-on to KServe
+with `kserve.createSharedResources=false`. Keep the `kserve` namespace and the
+shared `kserve-runtime-configs` release.
+
+Check the installed release names and chart version with `helm list -n kserve`.
+Use `helm get manifest <release> -n kserve` to confirm that neither of the
+add-on's releases owns resources that KServe still needs, such as
+the `inferenceservice-config` ConfigMap, `selfsigned-issuer` Issuer, `default`
+ClusterStorageContainer, or `clusterstoragecontainers.serving.kserve.io` CRD.
+If either release owns shared resources, keep it installed until you transfer
+their ownership to a release you will keep.
+
+Delete the add-on's custom resources before removing its configuration and CRDs.
+CRD deletion also removes any remaining instances of that API across the cluster.
+
+If the shared chart manages LLMInferenceServiceConfigs, use the following command to
+disable that group. Use the installed version of the shared chart if it
+differs from `v0.19.0`.
+
 ```bash
-# Remove resources
+helm upgrade kserve-runtime-configs oci://ghcr.io/kserve/charts/kserve-runtime-configs \
+  --version v0.19.0 \
+  --namespace kserve \
+  --reuse-values \
+  --set kserve.llmisvcConfigs.enabled=false
+```
+
+Once the upgrade succeeds, remove the add-on releases. If there are no
+LLMInferenceServiceConfigs to disable, you can go directly to this step.
+
+```bash
+helm uninstall kserve-llmisvc-resources -n kserve
+helm uninstall kserve-llmisvc-crd -n kserve
+```
+
+#### Remove a standalone installation
+
+Use this procedure when no other components depend on the shared chart or
+namespace.
+
+```bash
 helm uninstall kserve-runtime-configs -n kserve
 helm uninstall kserve-llmisvc-resources -n kserve
 helm uninstall kserve-llmisvc-crd -n kserve
-
-# Remove namespace (if not shared)
 kubectl delete namespace kserve
 ```
 
 ### Kustomize
 
+For an add-on, render the overlay from the KServe version you installed.
+
 ```bash
-# Remove LLMInferenceService
+kubectl kustomize config/overlays/addons/llmisvc
+```
+
+The LLMInferenceService add-on can include
+Gateway Inference Extension and llm-d CRDs. Keep any resources that other components still use,
+including shared CRDs and the namespace. Save only objects exclusive to the
+add-on in a separate manifest and delete those with `kubectl delete -f`.
+
+For a standalone installation, delete the standalone overlay after confirming
+no other components use its shared resources or namespace.
+
+```bash
 kubectl delete -k config/overlays/standalone/llmisvc
 ```
 
 ### Scripts
+
+Use these scripts only to remove a standalone installation with dedicated
+dependencies. The individual uninstall script also removes the shared
+`kserve-runtime-configs` release. In a shared installation, use the add-on
+procedure for Helm or Kustomize above.
 
 ```bash
 # Uninstall everything(dependencies + LLMIsvc) using helm quick install script from repo
