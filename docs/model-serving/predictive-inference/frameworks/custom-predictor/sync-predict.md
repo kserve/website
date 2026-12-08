@@ -329,8 +329,9 @@ if __name__ == "__main__":
     )
 ```
 
-This client uses only the Python standard library. It sends prediction requests at a fixed concurrency while a
-background thread polls the model readiness endpoint every 100 ms, then prints latency percentiles and throughput:
+This client uses only the Python standard library. It sends one warm-up prediction, then sends a fixed number of
+requests at the requested concurrency. A background thread polls model readiness, waiting 100 ms between checks.
+The output counts errors separately from the latency of successful responses:
 
 ```python title="compare.py"
 import argparse
@@ -338,7 +339,9 @@ import json
 import statistics
 import threading
 import time
+import urllib.error
 import urllib.request
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -348,18 +351,30 @@ def timed_request(url, body=None):
         url, data=data, headers={"Content-Type": "application/json"}
     )
     started = time.perf_counter()
-    with urllib.request.urlopen(request, timeout=120) as response:
-        response.read()
-    return time.perf_counter() - started
+    try:
+        with urllib.request.urlopen(request, timeout=args.timeout) as response:
+            response.read()
+        outcome = "ok"
+    except urllib.error.HTTPError as error:
+        outcome = f"HTTP {error.code}"
+    except urllib.error.URLError as error:
+        outcome = type(error.reason).__name__
+    except OSError as error:
+        outcome = type(error).__name__
+    return time.perf_counter() - started, outcome
 
 
-def summarize(name, seconds):
-    milliseconds = sorted(value * 1000 for value in seconds)
-    p95 = milliseconds[round(0.95 * (len(milliseconds) - 1))]
-    print(
-        f"{name}: n={len(milliseconds)} p50={statistics.median(milliseconds):.0f}ms "
-        f"p95={p95:.0f}ms max={milliseconds[-1]:.0f}ms"
-    )
+def summarize(name, samples):
+    outcomes = Counter(outcome for _, outcome in samples)
+    milliseconds = [seconds * 1000 for seconds, outcome in samples if outcome == "ok"]
+    print(f"{name}: {outcomes['ok']}/{len(samples)} successful", end="")
+    if milliseconds:
+        p95 = milliseconds[0]
+        if len(milliseconds) > 1:
+            p95 = statistics.quantiles(milliseconds, n=100, method="inclusive")[94]
+        print(f", p50={statistics.median(milliseconds):.1f}ms p95={p95:.1f}ms", end="")
+    errors = {outcome: count for outcome, count in outcomes.items() if outcome != "ok"}
+    print(f", errors={errors}")
 
 
 parser = argparse.ArgumentParser()
@@ -367,9 +382,10 @@ parser.add_argument("--url", default="http://localhost:8080")
 parser.add_argument("--model", default="slow-io")
 parser.add_argument("--requests", type=int, default=16)
 parser.add_argument("--concurrency", type=int, default=4)
+parser.add_argument("--timeout", type=float, default=10)
 args = parser.parse_args()
-if args.requests < 1 or args.concurrency < 1:
-    parser.error("--requests and --concurrency must be positive")
+if args.requests < 1 or args.concurrency < 1 or args.timeout <= 0:
+    parser.error("--requests, --concurrency, and --timeout must be positive")
 
 predict_url = f"{args.url}/v1/models/{args.model}:predict"
 ready_url = f"{args.url}/v1/models/{args.model}"
@@ -386,6 +402,10 @@ def probe_readiness():
     return readiness
 
 
+_, warmup = timed_request(predict_url, body)
+if warmup != "ok":
+    raise SystemExit(f"Warm-up failed: {warmup}")
+
 with ThreadPoolExecutor(max_workers=1) as probes:
     pending_readiness = probes.submit(probe_readiness)
     started = time.perf_counter()
@@ -401,7 +421,8 @@ with ThreadPoolExecutor(max_workers=1) as probes:
 
 summarize("predict", predictions)
 summarize("readiness", readiness)
-print(f"throughput: {args.requests / elapsed:.2f} requests/s over {elapsed:.1f}s")
+successes = sum(outcome == "ok" for _, outcome in predictions)
+print(f"throughput: {successes / elapsed:.2f} successful requests/s over {elapsed:.1f}s")
 ```
 
 Start the inline version and run the client from a second terminal:
@@ -416,9 +437,9 @@ python compare.py
 
 :::tip[Expected Output]
 ```bash
-predict: n=16 p50=2005ms p95=2012ms max=2015ms
-readiness: n=5 p50=1905ms p95=1911ms max=1911ms
-throughput: 1.99 requests/s over 8.0s
+predict: 16/16 successful, p50=2012.2ms p95=2028.8ms, errors={}
+readiness: 5/5 successful, p50=1912.3ms p95=1922.5ms, errors={}
+throughput: 1.98 successful requests/s over 8.1s
 ```
 :::
 
@@ -435,9 +456,9 @@ python compare.py
 
 :::tip[Expected Output]
 ```bash
-predict: n=16 p50=503ms p95=505ms max=506ms
-readiness: n=20 p50=1ms p95=2ms max=6ms
-throughput: 7.94 requests/s over 2.0s
+predict: 16/16 successful, p50=502.9ms p95=504.5ms, errors={}
+readiness: 20/20 successful, p50=1.4ms p95=1.7ms, errors={}
+throughput: 7.94 successful requests/s over 2.0s
 ```
 :::
 
@@ -465,45 +486,80 @@ kubectl port-forward pod/<pod-name> 8080:8080
 python compare.py --model custom-model --requests 64 --concurrency 8
 ```
 
-Port forwarding measures the model server without the ingress and queue-proxy. To include them, send the load
-through your ingress with a load testing tool. The sample client is intended for successful calls. For production
-comparisons, use a load tool that records errors and timeouts alongside latency.
+Port forwarding measures the model server without the ingress and queue-proxy. To measure the full serving path,
+send traffic through your ingress. Validate the prediction outputs for your inputs as well as HTTP success.
 
 Collect the same signals for both versions:
 
 - Readiness and liveness latency during load, and probe failures and restarts from `kubectl describe pod`.
 - Prediction latency at p50, p95, and p99, and throughput at the same offered load.
 - Error rate, including timeouts and `queue-proxy` errors.
-- Memory and accelerator usage at the highest concurrency you allow.
+- CPU, memory, and accelerator usage at the highest concurrency you allow.
 
 #### Example results on kind
 
-On a single-node kind cluster with Kubernetes 1.34.0 and KServe v0.21.0 in Standard mode, two InferenceServices
-used the same image of the sample predictor above. The image used an SDK built from
-[the diagnostic PR's source commit](https://github.com/anencore94/kserve/commit/e1adb0d58222bd587792cecc6eb8bf99e69542b0),
-which includes both SDK features. Each InferenceService had one replica and one serving process.
-`ASYNC_MODEL_WORKERS=4` was set for both, and the offloaded variant started with `--offload`.
+At concurrency 1, predictions in the sample took about 503 ms in both modes with a 500 ms sleep.
+Offloading shortened the wait for readiness because the serving process could answer the readiness request while
+a worker thread waited. At concurrency 4, offloading also let four predictions make progress at the same time.
 
-A client pod sent one warm-up request and then 16 requests directly to each predictor pod's HTTP port, with
-four requests in flight. The kubelet checked `/v1/models/slow-io` every second. Readiness used a one-second timeout
-and a failure threshold of one. Liveness used a five-second timeout and a failure threshold of three.
+| Concurrent requests | Prediction p95, inline → offloaded | Client readiness p50, inline → offloaded | Successful predictions/s, inline → offloaded |
+| ---: | ---: | ---: | ---: |
+| 1 | 503 → 502 ms | 402 → 1.3 ms | 1.99 → 1.99 |
+| 4 | 2,010 → 505 ms | 1,907 → 1.2 ms | 1.99 → 7.94 |
+
+All 16 predictions succeeded in each run. At concurrency 4, the kubelet recorded seven readiness timeouts during
+inline execution and zero during offloaded execution. The inline log contained the slow synchronous prediction
+warning for a call that occupied the event loop for about 500 ms.
+
+A separate run used fresh predictor pods, a one-second liveness timeout, and 96 predictions at concurrency 8:
 
 | Signal | Inline | Offloaded |
 | --- | ---: | ---: |
-| Successful predictions | 16/16 | 16/16 |
-| Prediction latency p95 | 2,010 ms | 505 ms |
-| Model readiness latency p50, measured by the client pod | 1,907 ms | 1.2 ms |
-| Successful predictions per second | 1.99 | 7.94 |
-| Kubelet readiness timeouts during load | 7 | 0 |
+| Successful predictions | 18/96 | 96/96 |
+| Kubelet liveness timeouts | 3 | 0 |
+| Predictor container restarts | 1 | 0 |
 
-Only the inline predictor logged the slow prediction warning. At concurrency one, prediction p95 was about 503 ms
-in both modes, while model readiness p50 dropped from 402 ms to 1.3 ms.
+After three consecutive timeouts, the kubelet reported `Container kserve-container failed liveness probe, will be restarted`.
+The offloaded pod served all 96 predictions, with a prediction p95 of about 1,001 ms as eight requests shared four
+threads. The client still measured a readiness p95 of 1.8 ms. Compare both signals when tuning worker count.
 
-In a separate test with fresh predictor pods, the liveness timeout was shortened to one second and the client
-attempted 96 predictions at concurrency eight. Three consecutive liveness timeouts triggered one container restart
-for the inline predictor, and 18 of 96 requests succeeded. All 96 requests succeeded for the offloaded predictor,
-with zero restarts. These tests used synthetic blocking I/O and pod-to-pod traffic in Standard mode. To measure
-client behavior through Knative's queue-proxy or an ingress, repeat the comparison through that path.
+These measurements used synthetic blocking I/O and direct pod-to-pod traffic. For rollout decisions, repeat the
+comparison with your model, resource limits, and production request path.
+
+##### Repeat the kind comparison
+
+The test used a single-node kind v0.30.0 cluster with Kubernetes v1.34.0 and the KServe v0.21.0 controller in
+[Standard mode](../../../../admin-guide/kubernetes-deployment.md). Both predictors used an image containing
+`model.py` above and an SDK built from [the diagnostic source commit](https://github.com/anencore94/kserve/commit/e1adb0d58222bd587792cecc6eb8bf99e69542b0).
+
+1. Package `model.py` in an image whose entrypoint runs `python model.py`. Load it into kind with
+   `kind load docker-image <image> --name <cluster>` and set `imagePullPolicy: Never` on both InferenceServices.
+2. Deploy two InferenceServices, `inline` and `offload`, with the annotation
+   `serving.kserve.io/deploymentMode: Standard` and one replica and one serving process each. Set
+   `ASYNC_MODEL_WORKERS=4` for both, pass `args: ["--offload"]` to the offloaded container, and use identical
+   resource settings. The test used one CPU per predictor and a 512 MiB memory limit.
+3. Configure HTTP probes for port 8080 and path `/v1/models/slow-io`. Set both periods to one second. Use a
+   one-second readiness timeout and failure threshold of one. For liveness, use a four-second initial delay,
+   a five-second timeout, and a failure threshold of three.
+4. Run `compare.py` from a pod with Python in the same namespace. Use each predictor's pod IP as the target so the
+   load continues to reach it while it is unready. After both predictors are ready, run the following from
+   your terminal, replacing `load-client` with the name of the Python pod:
+
+   ```bash
+   for concurrency in 4 1; do
+     for mode in inline offload; do
+       pod_ip=$(kubectl get pod -l "serving.kserve.io/inferenceservice=$mode" -o jsonpath='{.items[0].status.podIP}')
+       kubectl exec -i load-client -- python - --url "http://$pod_ip:8080" \
+         --requests 16 --concurrency "$concurrency" < compare.py
+     done
+   done
+   ```
+
+5. In the test cluster, redeploy both predictors with a one-second liveness timeout and wait for the new pods to
+   become ready. Repeat the commands with concurrency 8 and 96 requests, using the new pod IPs. Record the restart
+   count before and after load. Use `kubectl describe pod <pod-name>` to find probe timeouts and the
+   [previous container's logs](#find-the-warning-in-the-logs) to find warnings from before a restart. Compare event
+   timestamps with your load window to exclude startup failures.
 
 #### Interpret the prediction histogram
 
