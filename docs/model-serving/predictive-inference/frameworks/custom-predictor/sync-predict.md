@@ -476,6 +476,37 @@ Collect the same signals for both versions:
 - Error rate, including timeouts and `queue-proxy` errors.
 - Memory and accelerator usage at the highest concurrency you allow.
 
+#### Example results on kind
+
+On a single-node kind cluster with Kubernetes 1.34.0 and KServe v0.21.0 in Standard mode, two InferenceServices
+used the same image of the sample predictor above. The image used an SDK built from
+[the diagnostic PR's source commit](https://github.com/anencore94/kserve/commit/e1adb0d58222bd587792cecc6eb8bf99e69542b0),
+which includes both SDK features. Each InferenceService had one replica and one serving process.
+`ASYNC_MODEL_WORKERS=4` was set for both, and the offloaded variant started with `--offload`.
+
+A client pod sent one warm-up request and then 16 requests directly to each predictor pod's HTTP port, with
+four requests in flight. The kubelet checked `/v1/models/slow-io` every second. Readiness used a one-second timeout
+and a failure threshold of one. Liveness used a five-second timeout and a failure threshold of three.
+
+| Signal | Inline | Offloaded |
+| --- | ---: | ---: |
+| Successful predictions | 16/16 | 16/16 |
+| Prediction latency p95 | 2,010 ms | 505 ms |
+| Model readiness latency p50, measured by the client pod | 1,907 ms | 1.2 ms |
+| Successful predictions per second | 1.99 | 7.94 |
+| Kubelet readiness timeouts during load | 7 | 0 |
+
+Only the inline predictor logged the slow prediction warning. At concurrency one, prediction p95 was about 503 ms
+in both modes, while model readiness p50 dropped from 402 ms to 1.3 ms.
+
+In a separate test with fresh predictor pods, the liveness timeout was shortened to one second and the client
+attempted 96 predictions at concurrency eight. Three consecutive liveness timeouts triggered one container restart
+for the inline predictor, and 18 of 96 requests succeeded. All 96 requests succeeded for the offloaded predictor,
+with zero restarts. These tests used synthetic blocking I/O and pod-to-pod traffic in Standard mode. To measure
+client behavior through Knative's queue-proxy or an ingress, repeat the comparison through that path.
+
+#### Interpret the prediction histogram
+
 If Prometheus scrapes the model server, compare the 95th percentile of `request_predict_seconds` per model:
 
 ```promql
