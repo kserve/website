@@ -75,6 +75,7 @@ spec:
         name: huggingface
       args:
         - --model_name=bert
+        - --backend=huggingface
         - --disable_lower_case
       storageUri: "hf://dslim/bert-base-NER"
       resources:
@@ -151,6 +152,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=bert
+        - --backend=huggingface
         - --disable_lower_case
       storageUri: "hf://dslim/bert-base-NER"
       resources:
@@ -263,6 +265,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=bert
+        - --backend=huggingface
         - --disable_lower_case
         - --return_probabilities
       storageUri: "hf://dslim/bert-base-NER"
@@ -590,6 +593,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=bert
+        - --backend=huggingface
         - --disable_lower_case
         - --return_raw_logits
       storageUri: "hf://dslim/bert-base-NER"
