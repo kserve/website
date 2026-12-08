@@ -274,7 +274,7 @@ After submitting a PR:
 ## Getting Help
 
 If you need help during the contribution process:
-- Ask questions in the [#kserve channel on Kubernetes Slack](https://kubernetes.slack.com/archives/C9VNFNK56)
+- Ask questions in the [#kserve channel on CNCF Slack](https://cloud-native.slack.com/archives/C06AH2C3K8B)
 - Attend KServe community meetings
 - Comment on GitHub issues for specific questions
 - Reach out to maintainers if you're stuck
@@ -434,7 +434,7 @@ Before submitting documentation PRs:
 If you're new to KServe:
 
 1. **Start small**: Pick a small bug fix or documentation improvement
-2. **Ask questions**: Join the [KServe Slack channel](https://kubernetes.slack.com/archives/CH6E58LNP) for help
+2. **Ask questions**: Join the [#kserve Slack channel](https://cloud-native.slack.com/archives/C06AH2C3K8B) for help
 3. **Be patient**: Your first PR might take longer to review as you learn the process
 4. **Learn from feedback**: Use the review process as a learning opportunity
 
@@ -469,12 +469,12 @@ If you're interested in becoming a KServe member:
 
 ### Contributing Organizations
 
-If your organization uses KServe, consider adding it to the [adopters page](https://kserve.github.io/website/master/community/adopters). There are categories for:
+If your organization uses KServe, consider adding it to the [adopters page](../community/adopters.md). There are categories for:
 - Providers (who offer hosted/managed KServe services)
 - End users (who use and consume KServe)
 - Integrations (commercial or open source products that work with KServe)
 
-To add your organization, submit a PR with your logo (preferably in SVG format) to the [website repository](https://github.com/kserve/website/tree/main/docs/adopters).
+To add your organization, submit a PR with your logo (preferably in SVG format) to the [adopters page in the website repository](https://github.com/kserve/website/blob/main/docs/community/adopters.md).
 
 
 ## Community Engagement

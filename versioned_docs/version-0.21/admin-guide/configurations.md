@@ -638,7 +638,7 @@ Configures virtual bucket style for S3 access.
 
 - **Global key:** `s3.s3UseVirtualBucket`
 - **Per-service annotation key:** `serving.kserve.io/s3-usevirtualbucket`
-- **Possible values:** `"0"`, `"1"`
+- **Possible values:** `"true"`, `"false"`
 - **Default:** `""`
 
 :::note
@@ -653,7 +653,7 @@ Configures S3 transfer acceleration.
 
 - **Global key:** `s3.s3UseAccelerate`
 - **Per-service annotation key:** `serving.kserve.io/s3-useaccelerate`
-- **Possible values:** `"0"`, `"1"`
+- **Possible values:** `"true"`, `"false"`
 - **Default:** `""`
 
 :::note
@@ -668,7 +668,7 @@ Configures anonymous access to public S3 buckets.
 
 - **Global key:** `s3.s3UseAnonymousCredential`
 - **Per-service annotation key:** `serving.kserve.io/s3-useanoncredential`
-- **Possible values:** `"0"`, `"1"`
+- **Possible values:** `"true"`, `"false"`
 - **Default:** `""`
 
 :::note
