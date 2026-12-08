@@ -114,45 +114,15 @@ if __name__ == "__main__":
 `return_response_headers=True` can be added to return response headers for v1 and v2 endpoints
 :::
 
-#### Diagnose slow synchronous prediction
+#### Synchronous prediction and the event loop
 
-A custom predictor implemented with `def predict(...)` runs on the serving event loop by default.
-While the handler runs, other requests and health checks on the same loop have to wait. With a
-KServe Python runtime that supports prediction diagnostics, KServe logs a warning after a
-synchronous inline prediction takes more than 100 milliseconds. It logs at most one warning
-every 60 seconds per model instance in each serving process.
-
-This model increases the threshold to 250 milliseconds and keeps the default 60-second interval.
-
-```python
-from kserve import Model
-
-
-class MyModel(Model):
-    def __init__(self, name: str):
-        super().__init__(
-            name,
-            sync_predict_warning_threshold_ms=250,
-            sync_predict_warning_interval_seconds=60,
-        )
-
-    def predict(self, payload, headers=None):
-        return {"predictions": payload["instances"]}
-```
-
-Both settings accept finite, non-negative numbers. Set the threshold to `0` to disable
-timing and warnings, or the interval to `0` to log every call that exceeds the threshold.
-
-The warning includes the model name, handler, elapsed time, and threshold. It appears after
-`predict()` returns or raises. Elapsed time measures how long the event loop was occupied and
-can include CPU work or blocking I/O. The diagnostic applies only to synchronous `predict()`
-calls made inline by KServe. Async handlers, offloaded handlers, and calls you make directly to
-`model.predict()` are outside its scope.
-
-For I/O with an async API, use `async def predict(...)` and await the I/O. For thread-safe
-blocking I/O in a synchronous handler, opt into worker-thread execution with
-`offload_sync_predict=True`. See the [synchronous prediction offload guide](https://github.com/kserve/kserve/tree/master/docs/samples/sync-predict-offload)
-for guidance on thread safety and concurrency limits.
+A `def predict(...)` handler runs on the model server's event loop, so while it runs the same serving process cannot
+answer other predictions or health checks. Long synchronous predictions can therefore delay readiness and liveness
+probes and lead to pod restarts. For I/O with an async API, implement `async def predict(...)` and await the I/O. For
+thread-safe blocking I/O, pass `offload_sync_predict=True` to the `Model` constructor to run `predict()` on a worker
+thread. See [Keep a Custom Predictor Responsive During Synchronous Prediction](./sync-predict.md) for how to detect slow
+synchronous prediction from the logs, migrate an existing predictor, configure worker threads, and compare latency
+before and after the change.
 
 ### Build Custom Serving Image with BuildPacks
 [Buildpacks](https://buildpacks.io/) allows you to transform your inference code into images that can be deployed on KServe without
@@ -244,6 +214,7 @@ You can supply additional environment variables on the container spec.
   The data will be available at `/mnt/models` in the container. For example, the following `STORAGE_URI: "pvc://my_model/model.onnx"` will be accessible at `/mnt/models/model.onnx`
 - `PROTOCOL`: specify the protocol version supported by the model e.g `V1`. This acts the same as `protocolVersion` when using a built-in predictor.
 - `KSERVE_LOGLEVEL`: sets the `kserve` and `kserve_trace`'s logger verbosity. Default is `INFO`.
+- `ASYNC_MODEL_WORKERS`: when set to a positive integer, synchronous predictions of models created with `offload_sync_predict=True` share a dedicated pool of this many threads in each serving process. Otherwise they use the event loop's default executor, sized by `--max_asyncio_workers`. See [Configure worker threads](./sync-predict.md#configure-worker-threads).
 
 Apply the YAML to deploy the InferenceService on KServe
 

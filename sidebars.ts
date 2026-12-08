@@ -263,6 +263,7 @@ const sidebars: SidebarsConfig = {
                   ]
                 },
                 "model-serving/predictive-inference/frameworks/custom-predictor/custom-predictor",
+                "model-serving/predictive-inference/frameworks/custom-predictor/sync-predict",
               ]
             },
             {
