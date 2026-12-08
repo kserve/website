@@ -1,6 +1,6 @@
 ---
 title: OCI
-description: Deploy models to KServe InferenceService from OCI images, leveraging Modelcars for efficient model serving.
+description: Serve OCI model images with a modelcar sidecar or a Kubernetes ImageVolume.
 ---
 
 # Serving Models with OCI Images
@@ -158,6 +158,73 @@ total 8
 :::
 
 As you can see, the runtime can directly access the data coming from the modelcar image, without prior copying it over in another volume.
+
+## Mounting OCI Images with Kubernetes ImageVolumes
+
+KServe v0.20 also supports `oci+native://` for an `InferenceService` or
+`LLMInferenceService`. This mounts the model image as a Kubernetes
+[ImageVolume](https://kubernetes.io/docs/concepts/storage/volumes/#image) instead
+of adding a modelcar sidecar. The container runtime pulls the image, and KServe
+mounts its `/models/` directory read-only at the model path (by default,
+`/mnt/models`) using `subPath: models`. You can reuse an image prepared with the
+`/models/` layout shown above.
+
+### Prerequisites
+
+- Kubernetes 1.35 or newer, where ImageVolume is enabled by default; or
+  Kubernetes 1.33–1.34 with `--feature-gates=ImageVolume=true` on the API server
+  and kubelet.
+- containerd 2.0 or newer, or CRI-O 1.31 or newer.
+- An OCI model image with files under `/models/`. The node must be able to pull
+  the image from its registry.
+
+Kubernetes 1.31–1.32 has ImageVolume support behind a feature gate but does not
+support `subPath` on ImageVolume mounts, which KServe needs for this image layout.
+When native mode is configured cluster-wide on an incompatible version, KServe
+reports an advisory `OciImageVolumeCompatible=False` condition on the service.
+Use Kubernetes 1.33 or newer for native mounting.
+
+### Deploy and inspect
+
+Set the model URI to `oci+native://` followed by your image reference:
+
+```yaml
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: sklearn-oci-native
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: sklearn
+      storageUri: oci+native://ghcr.io/my-org/my-sklearn-model:v1
+```
+
+Replace the image reference with one containing a compatible model. After
+applying the manifest, inspect the predictor pod:
+
+```bash
+kubectl describe pod -l serving.kserve.io/inferenceservice=sklearn-oci-native
+```
+
+The pod should have an `image` volume referencing the model image and a mount
+like `/mnt/models from mnt-models (ro, subPath=models)` on the serving container.
+There is no modelcar sidecar for this URI.
+
+### Choose the default OCI mode
+
+The `storageInitializer` entry in the `inferenceservice-config` ConfigMap has
+`enableOciModelSupport` and `ociModelMode` settings. With OCI support enabled,
+`ociModelMode: "modelcar"` keeps bare `oci://` URIs on the modelcar path;
+`oci+native://` selects ImageVolume for one service regardless of that default.
+To make bare `oci://` URIs use ImageVolume cluster-wide, set
+`ociModelMode: "native"`. Existing `enableModelcar` settings remain supported
+for the modelcar path. If OCI support is disabled in your installation, enable
+`enableOciModelSupport` before using OCI model URIs.
+
+For an `LLMInferenceService`, use `oci+native://` in its model URI as well. The
+same ImageVolume prerequisites and `/models/` image layout apply.
 
 ## Configuration
 
