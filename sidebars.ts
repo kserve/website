@@ -262,8 +262,18 @@ const sidebars: SidebarsConfig = {
                     },
                   ]
                 },
-                "model-serving/predictive-inference/frameworks/custom-predictor/custom-predictor",
-                "model-serving/predictive-inference/frameworks/custom-predictor/sync-predict",
+                {
+                  type: 'category',
+                  label: 'Custom Predictor',
+                  link: {
+                    type: 'doc',
+                    id: 'model-serving/predictive-inference/frameworks/custom-predictor/custom-predictor',
+                  },
+                  items: [
+                    "model-serving/predictive-inference/frameworks/custom-predictor/custom-predictor",
+                    "model-serving/predictive-inference/frameworks/custom-predictor/sync-predict",
+                  ],
+                },
               ]
             },
             {

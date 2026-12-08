@@ -1,43 +1,27 @@
 ---
 title: Keep a Custom Predictor Responsive During Synchronous Prediction
 description: Detect slow synchronous predict() calls, run thread-safe blocking prediction on worker threads, and compare latency before and after the change
+sidebar_label: Synchronous Prediction
 ---
 
 # Keep a Custom Predictor Responsive During Synchronous Prediction
 
-A custom predictor that implements `def predict(...)` runs that method on the model server's event loop. This guide
+A custom predictor that implements `def predict(...)` runs that method on the model server's event loop by default. This guide
 explains when that becomes a problem, how to detect it from the model server logs, how to migrate a predictor to an
 execution mode that keeps the server responsive, and how to measure the result.
 
 ## Why synchronous prediction can make a server unresponsive
 
-The KServe model server handles HTTP requests with an asyncio event loop. Each serving process (`--workers`) has one
-loop, and that loop also answers the model readiness endpoint, server health endpoints, `/metrics`, and every other
-request routed to the process. KServe awaits an `async def predict(...)` handler, so the loop can serve other requests
-whenever the handler awaits nonblocking I/O. KServe calls `def predict(...)` directly on the loop thread by default.
-Other work scheduled on that loop waits until the handler returns or raises.
+KServe dispatches both HTTP and gRPC predictions on serving event loops. By default, a synchronous `def predict(...)`
+runs inline on the loop thread. Other work on that loop, including health and readiness checks, waits until the
+handler returns or raises. An `async def predict(...)` handler lets the loop serve other requests while it awaits
+nonblocking I/O. Thread offloading and the slow synchronous prediction warning apply to both protocols.
 
-[kserve/kserve#3950](https://github.com/kserve/kserve/issues/3950) describes the production impact. A custom predictor
-took about three seconds per inference. When several requests queued, the liveness probe did not get a response in
-time and Kubernetes restarted the container. The same report saw `queue-proxy` errors under load. In
-[kserve/kserve#3592](https://github.com/kserve/kserve/discussions/3592), the operator used `containerConcurrency: 1`
-to limit each pod to one in-flight request and relaxed the probe settings.
-[kserve/kserve#5019](https://github.com/kserve/kserve/issues/5019) proposed moving synchronous calls off the event loop
-while preserving existing synchronous predictor code. [kserve/kserve#5020](https://github.com/kserve/kserve/pull/5020)
-implements that opt-in on the existing `Model` class. [kserve/kserve#6541](https://github.com/kserve/kserve/issues/6541)
-tracks the warning that helps operators discover slow inline handlers before changing how they run.
-
-The effect is easy to reproduce. The [comparison later in this guide](#compare-latency-before-and-after) sends 16
-requests, four at a time, to a predictor whose `predict()` blocks for 500 ms, while a separate client polls the model
-readiness endpoint with a 100 ms delay between checks. One local run produced these results:
-
-| Execution mode | Prediction latency p50 | Readiness latency p50 / max | Throughput |
-| --- | --- | --- | --- |
-| Inline `def predict` (default) | 2005 ms | 1905 ms / 1911 ms | 1.99 requests/s |
-| `offload_sync_predict=True` with four worker threads | 503 ms | 1 ms / 6 ms | 7.94 requests/s |
-
-In inline mode, concurrent requests wait behind other predictions and a readiness check can wait almost two seconds.
-That exceeds a one-second probe timeout. Your numbers depend on the workload, hardware, and settings.
+In [one reported deployment](https://github.com/kserve/kserve/issues/3950), inference took about three seconds.
+Under load, requests queued, liveness probes timed out, and Kubernetes restarted the predictor container. The
+operator also saw `queue-proxy` errors. In a [related discussion](https://github.com/kserve/kserve/discussions/3592),
+an operator used `containerConcurrency: 1` and relaxed probe settings. If your predictor spends that time calling a
+thread-safe synchronous HTTP or database client, offloading lets the serving loop respond while the call waits.
 
 ## Check which features your SDK supports
 
@@ -46,12 +30,11 @@ controller version installed in the cluster.
 
 | Feature | What to look for in the SDK |
 | --- | --- |
-| Offload synchronous prediction to worker threads | `offload_sync_predict` on `Model.__init__`, added in [kserve/kserve#5020](https://github.com/kserve/kserve/pull/5020) |
-| Warn when inline synchronous prediction holds the event-loop thread too long | `sync_predict_warning_threshold_ms` and `sync_predict_warning_interval_seconds` on `Model.__init__`, from [kserve/kserve#6547](https://github.com/kserve/kserve/pull/6547) |
+| Offload synchronous prediction to worker threads | `offload_sync_predict` on `Model.__init__` |
+| Warn when inline synchronous prediction holds the event-loop thread too long | `sync_predict_warning_threshold_ms` and `sync_predict_warning_interval_seconds` on `Model.__init__` |
 
-The KServe v0.21.0 and v0.22.0-rc1 source tags lack these SDK options. To check your own build, run this command in the
-predictor environment. On Kubernetes, prepend `kubectl exec pod/<pod-name> -c kserve-container --` to run it in the
-predictor container:
+Run this command in the predictor environment. On Kubernetes, prepend
+`kubectl exec pod/<pod-name> -c kserve-container --` to run it in the predictor container:
 
 ```bash
 python -c 'from importlib.metadata import version; from inspect import signature; from kserve import Model; print(version("kserve")); print(signature(Model.__init__))'
@@ -68,7 +51,7 @@ includes the diagnostic.
 | I/O through a client with an async API, such as `httpx.AsyncClient` or an async database driver | Implement `async def predict(...)` and await the I/O |
 | Blocking I/O, such as a synchronous HTTP, database, object storage, or file call, where the model and clients are thread-safe | Keep `def predict(...)` and set `offload_sync_predict=True` |
 | An `async def predict(...)` that calls blocking code | Replace the blocking client with an async one, or wrap the blocking call in `await asyncio.to_thread(...)`. `offload_sync_predict` has no effect on async handlers |
-| CPU-bound Python computation | Scale with replicas or `--workers` processes, or use a serving runtime built for the framework. Python threads contend for the GIL, so offloading rarely adds CPU throughput |
+| CPU-bound Python computation | Scale with replicas or `--workers` processes, or use a serving runtime built for the framework. To isolate multiple models in separate processes, see [Parallel Model Inference](./custom-predictor.md#parallel-model-inference). Python threads contend for the GIL, so offloading rarely adds CPU throughput |
 | A model, client, or accelerator context that is not thread-safe or must stay on one thread | Keep the default inline execution until the implementation supports concurrent calls from worker threads |
 
 Offloading is most useful when `predict()` spends its time waiting on blocking I/O. For CPU- or GPU-bound inference,
@@ -91,7 +74,7 @@ a warning after the call returns or raises. It logs at most one warning every 60
 serving process. The warning is a `WARNING` record on the `kserve` logger and looks like this:
 
 ```text
-kserve WARNING … Synchronous predict for model slow-io (SlowIOModel.predict) occupied the event-loop thread for 500.180 ms (threshold: 100.000 ms). …
+2026-12-08 21:56:19.667 1 kserve WARNING [model.py:_predict_inline():293] trace_id=none Synchronous predict for model slow-io (SlowIOModel.predict) occupied the event-loop thread for 500.107 ms (threshold: 100.000 ms). ...
 ```
 
 The message contains the model name, the handler, the elapsed time, and the threshold. It does not include request
@@ -157,9 +140,9 @@ kubectl get pods -l serving.kserve.io/inferenceservice=custom-model
 kubectl describe pod <pod-name>
 ```
 
-Compare warning timestamps with the `RESTARTS` column and `Liveness probe failed` or `Readiness probe failed` events
-to see whether the symptoms overlap. If you set a custom log level or supplied your own logging configuration, make
-sure the `kserve` logger still emits `WARNING` records.
+Compare warning timestamps with `Liveness probe failed` or `Readiness probe failed` events and check the `RESTARTS`
+column. Check that the `kserve` logger is set to `WARNING` or a more verbose level. For example,
+`KSERVE_LOGLEVEL=ERROR` suppresses the warning. With a custom log configuration, check the logger and handler levels.
 
 If you see probe failures without a warning, check the SDK and logger above, then confirm that the slow stage is
 inline `predict()`. To verify the diagnostic on a test replica, leave offload disabled, set
@@ -238,16 +221,18 @@ from kserve import Model
 class FeatureLookupModel(Model):
     def __init__(self, name: str):
         super().__init__(name)
-        self.client = httpx.AsyncClient(timeout=5.0)
         self.ready = True
 
     async def predict(self, payload, headers=None):
-        response = await self.client.post("http://feature-store/lookup", json=payload)
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.post("http://feature-store/lookup", json=payload)
         response.raise_for_status()
         return {"predictions": response.json()["features"]}
 ```
 
-Declaring `async def` alone does not help. Blocking calls inside an async handler still block the event loop.
+This example creates and closes the client within the request, so the model can be serialized when KServe starts REST
+workers. If you reuse a client to pool connections, create it in the worker after it starts and close it during
+worker shutdown. Blocking calls inside an async handler still block the event loop.
 
 ## Configure worker threads
 
@@ -258,8 +243,8 @@ Offloaded predictions run on one of two thread pools in each serving process:
 - When the `ASYNC_MODEL_WORKERS` environment variable is a positive integer, all offloaded predictions in the process
   share a dedicated pool of that size. Unset, invalid, and non-positive values fall back to the default executor.
 
-Each serving process has its own pool. The REST worker setup in [kserve/kserve#5020](https://github.com/kserve/kserve/pull/5020)
-also applies `--max_asyncio_workers` to each spawned REST worker. A pod with `--workers=2` and
+Each serving process has its own pool. KServe applies `--max_asyncio_workers` to each spawned REST worker.
+A pod serving REST with `--workers=2` and
 `ASYNC_MODEL_WORKERS=4` can therefore run up to eight offloaded predictions at the same time, subject to request
 admission. `ASYNC_MODEL_WORKERS` does not limit `async def` handlers.
 
@@ -435,16 +420,8 @@ python model.py
 python compare.py
 ```
 
-:::tip[Expected Output]
-```bash
-predict: 16/16 successful, p50=2012.2ms p95=2028.8ms, errors={}
-readiness: 5/5 successful, p50=1912.3ms p95=1922.5ms, errors={}
-throughput: 1.98 successful requests/s over 8.1s
-```
-:::
-
-The server log also contains the slow synchronous prediction warning. Stop the server, start it with offloading, and
-run the same client again:
+The inline server logs a slow synchronous prediction warning if its SDK supports the diagnostic.
+Stop the server, start it with offloading, and run the same client again:
 
 ```bash
 python model.py --offload
@@ -454,13 +431,13 @@ python model.py --offload
 python compare.py
 ```
 
-:::tip[Expected Output]
+For example, the offloaded run reports:
+
 ```bash
 predict: 16/16 successful, p50=502.9ms p95=504.5ms, errors={}
 readiness: 20/20 successful, p50=1.4ms p95=1.7ms, errors={}
 throughput: 7.94 successful requests/s over 2.0s
 ```
-:::
 
 Inline, the readiness checks wait for the running predictions and the requests run one at a time. Offloaded, the
 readiness checks return in milliseconds and four predictions run at the same time, which matches
@@ -496,41 +473,16 @@ Collect the same signals for both versions:
 - Error rate, including timeouts and `queue-proxy` errors.
 - CPU, memory, and accelerator usage at the highest concurrency you allow.
 
-#### Example results on kind
+#### Try the probe comparison on kind
 
-At concurrency 1, predictions in the sample took about 503 ms in both modes with a 500 ms sleep.
-Offloading shortened the wait for readiness because the serving process could answer the readiness request while
-a worker thread waited. At concurrency 4, offloading also let four predictions make progress at the same time.
+In a kind run with the sample's 500 ms sleep and one prediction in flight, offloading reduced median readiness
+latency from 402 ms to 1.3 ms while prediction p95 stayed around 503 ms. At concurrency four, the kubelet recorded
+seven readiness timeouts inline and none with offloading. With a one-second liveness timeout and concurrency eight,
+the inline predictor restarted once and served 18 of 96 requests, while the offloaded predictor served all 96.
 
-| Concurrent requests | Prediction p95, inline → offloaded | Client readiness p50, inline → offloaded | Successful predictions/s, inline → offloaded |
-| ---: | ---: | ---: | ---: |
-| 1 | 503 → 502 ms | 402 → 1.3 ms | 1.99 → 1.99 |
-| 4 | 2,010 → 505 ms | 1,907 → 1.2 ms | 1.99 → 7.94 |
-
-All 16 predictions succeeded in each run. At concurrency 4, the kubelet recorded seven readiness timeouts during
-inline execution and zero during offloaded execution. The inline log contained the slow synchronous prediction
-warning for a call that occupied the event loop for about 500 ms.
-
-A separate run used fresh predictor pods, a one-second liveness timeout, and 96 predictions at concurrency 8:
-
-| Signal | Inline | Offloaded |
-| --- | ---: | ---: |
-| Successful predictions | 18/96 | 96/96 |
-| Kubelet liveness timeouts | 3 | 0 |
-| Predictor container restarts | 1 | 0 |
-
-After three consecutive timeouts, the kubelet reported `Container kserve-container failed liveness probe, will be restarted`.
-The offloaded pod served all 96 predictions, with a prediction p95 of about 1,001 ms as eight requests shared four
-threads. The client still measured a readiness p95 of 1.8 ms. Compare both signals when tuning worker count.
-
-These measurements used synthetic blocking I/O and direct pod-to-pod traffic. For rollout decisions, repeat the
-comparison with your model, resource limits, and production request path.
-
-##### Repeat the kind comparison
-
-The test used a single-node kind v0.30.0 cluster with Kubernetes v1.34.0 and the KServe v0.21.0 controller in
-[Standard mode](../../../../admin-guide/kubernetes-deployment.md). Both predictors used an image containing
-`model.py` above and an SDK built from [the diagnostic source commit](https://github.com/anencore94/kserve/commit/e1adb0d58222bd587792cecc6eb8bf99e69542b0).
+To reproduce the behavior, use a test kind cluster with KServe in
+[Standard mode](../../../../admin-guide/kubernetes-deployment.md). Use an SDK that supports offloading, and include the
+diagnostic if you want to compare warning logs. This test uses direct pod-to-pod traffic and simulated blocking I/O.
 
 1. Package `model.py` in an image whose entrypoint runs `python model.py`. Load it into kind with
    `kind load docker-image <image> --name <cluster>` and set `imagePullPolicy: Never` on both InferenceServices.
