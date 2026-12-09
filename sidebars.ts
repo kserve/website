@@ -149,6 +149,7 @@ const sidebars: SidebarsConfig = {
                   ],
                 },
                 "model-serving/generative-inference/llmisvc/llmisvc-status",
+                "model-serving/generative-inference/llmisvc/disaggregated-set",
                 {
                   type: 'category',
                   label: 'Traffic Management',

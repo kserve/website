@@ -110,12 +110,6 @@ These conditions are **independent** - they do not roll up into `RouterReady` or
 | `GroupReady` | Group reconciler | This member's sub-group is participating in weighted traffic splitting | Deletion blocked - waiting for peers to remove backendRefs (`FinalizationPending`) | Only when `spec.router.route.group` is set |
 | `GroupDegraded` | Group reconciler | Group has members with different model names or LoRA adapter sets (`MemberDivergence`). Each sub-group continues serving independently. | - | Only when divergence detected |
 
-### DisaggregatedSet Condition
-
-`DisaggregatedSetUsed` is also independent of `Ready`. It is `True` when the
-[DisaggregatedSet backend](./disaggregated-set.md) is selected, `False` with a
-reason when requested but unavailable, and absent when not requested.
-
 ```
 Ready (= WorkloadsReady ∧ RouterReady)
  ├── WorkloadsReady
@@ -167,6 +161,12 @@ A force-stopped member stays visible with its declared weight:
 | `group.members[].weight` | `int32` | The member's declared weight from spec |
 | `group.members[].stopped` | `bool` | True when the member has the force-stop annotation |
 | `group.members[].backendRef` | `BackendObjectReference` | The resolved backend reference used in HTTPRoute weighted routing |
+
+### DisaggregatedSet Condition
+
+`DisaggregatedSetUsed` is also independent of `Ready`. It is `True` when the
+[DisaggregatedSet backend](./disaggregated-set.md) is selected, `False` with a
+reason when requested but unavailable, and absent when not requested.
 
 ### Per-Model Path Conditions
 
