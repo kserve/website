@@ -18,7 +18,8 @@ LLMInferenceService uses status conditions to represent readiness. The top-level
 
 `PresetsCombined` is **not** part of the `Ready` rollup. It is a separate gate: when config resolution fails, the reconciler short-circuits before reaching workload or router reconciliation, so `WorkloadsReady` and `RouterReady` stay at their previous values (or `Unknown` on a new service). Consumers should check `PresetsCombined` independently.
 
-Optional conditions (marked below) are only present when the corresponding feature is enabled - missing conditions do not block readiness.
+Optional conditions (marked below) appear when the corresponding feature is
+configured or requested; missing conditions do not block readiness.
 
 ```
 Ready (= WorkloadsReady ∧ RouterReady)
@@ -39,6 +40,7 @@ PresetsCombined                                   (independent gate, not part of
 
 GroupReady                                        (independent, only with routing group)
 GroupDegraded                                     (independent, only when group has divergent members)
+DisaggregatedSetUsed                              (independent, only when requested)
 ```
 
 ---
@@ -108,6 +110,12 @@ These conditions are **independent** - they do not roll up into `RouterReady` or
 | `GroupReady` | Group reconciler | This member's sub-group is participating in weighted traffic splitting | Deletion blocked - waiting for peers to remove backendRefs (`FinalizationPending`) | Only when `spec.router.route.group` is set |
 | `GroupDegraded` | Group reconciler | Group has members with different model names or LoRA adapter sets (`MemberDivergence`). Each sub-group continues serving independently. | - | Only when divergence detected |
 
+### DisaggregatedSet Condition
+
+`DisaggregatedSetUsed` is also independent of `Ready`. It is `True` when the
+[DisaggregatedSet backend](./disaggregated-set.md) is selected, `False` with a
+reason when requested but unavailable, and absent when not requested.
+
 ```
 Ready (= WorkloadsReady ∧ RouterReady)
  ├── WorkloadsReady
@@ -116,6 +124,7 @@ Ready (= WorkloadsReady ∧ RouterReady)
 GroupReady                               (independent)
 GroupDegraded                            (independent)
 PerModelPathsDropped                     (independent)
+DisaggregatedSetUsed                     (independent when requested)
 ```
 
 When an LLMInferenceService is part of a routing group, `.status.router.group` contains the full group topology:
