@@ -320,6 +320,7 @@ The output counts errors separately from the latency of successful responses:
 
 ```python title="compare.py"
 import argparse
+import http.client
 import json
 import statistics
 import threading
@@ -344,7 +345,7 @@ def timed_request(url, body=None):
         outcome = f"HTTP {error.code}"
     except urllib.error.URLError as error:
         outcome = type(error.reason).__name__
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         outcome = type(error).__name__
     return time.perf_counter() - started, outcome
 
