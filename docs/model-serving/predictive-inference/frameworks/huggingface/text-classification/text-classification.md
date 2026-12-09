@@ -75,6 +75,7 @@ spec:
         name: huggingface
       args:
         - --model_name=distilbert
+        - --backend=huggingface
       storageUri: "hf://distilbert/distilbert-base-uncased-finetuned-sst-2-english"
       resources:
         limits:
@@ -150,6 +151,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=distilbert
+        - --backend=huggingface
       storageUri: "hf://distilbert/distilbert-base-uncased-finetuned-sst-2-english"
       resources:
         limits:
@@ -252,6 +254,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=distilbert
+        - --backend=huggingface
         - --return_probabilities
       storageUri: "hf://distilbert/distilbert-base-uncased-finetuned-sst-2-english"
       resources:
@@ -305,6 +308,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=distilbert
+        - --backend=huggingface
         - --return_raw_logits
       storageUri: "hf://distilbert/distilbert-base-uncased-finetuned-sst-2-english"
       resources:

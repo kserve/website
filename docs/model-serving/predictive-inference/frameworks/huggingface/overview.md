@@ -60,6 +60,8 @@ Below is an explanation of command line arguments supported by the Hugging Face 
 - `--task`: The ML task name. Can be one of 'text_generation', 'text2text_generation', 'fill_mask', 'token_classification', 'sequence_classification'. 
             If not provided, model server will try to infer the task from model architecture.
 - `--backend`: The backend to use to load the model. Can be one of 'auto', 'huggingface', 'vllm'.
+            With 'auto', models that vLLM supports are served by vLLM, which includes BERT-style models (e.g. `BertForMaskedLM`).
+            Set `--backend=huggingface` for `fill_mask`, `token_classification` and `sequence_classification`.
 - `--max_model_len`: Max number of tokens the model can process/tokenize. If not mentioned, uses model's max position encodings.
 - `--disable_lower_case`: Disable lower case for the tokenizer.
 - `--disable_special_tokens`: The sequences will not be encoded with the special tokens relative to the model.
