@@ -22,7 +22,7 @@ Join us on [CNCF Slack](https://slack.cncf.io/) in the following channels:
 
 - **GitHub Discussions**: Participate in [GitHub Discussions](https://github.com/kserve/kserve/discussions)
 
-### 📅 Community Meetings
+### 📅 Community Meetings {#community-meetings}
 
 - **KServe WG Meeting**: Biweekly community meeting to discuss development, contributions, and questions. A great opportunity to get support, give feedback, and get involved.
   - [Join the meeting](https://zoom-lfx.platform.linuxfoundation.org/meeting/96510876294?password=feb2c41a-961a-435f-bfbd-97e2c068d401) — click `need an invite?` to add it to your calendar
