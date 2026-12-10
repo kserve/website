@@ -41,8 +41,8 @@ and the controller image in your existing overlay. Changing the Git ref alone
 does not pin the image. For example, the v0.21.0 base still uses
 `kserve/kserve-controller:latest`.
 
-This example pins the core KServe base and controller image to v0.21.0. Keep any
-other resources and customizations from your existing overlay.
+This example pins the core KServe base and controller image to the same
+release. Keep any other resources and customizations from your existing overlay.
 
 ```yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
