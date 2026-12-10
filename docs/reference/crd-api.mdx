@@ -969,6 +969,7 @@ TrainedModelList contains a list of TrainedModel
 - [ServingRuntimePodSpec](#servingruntimepodspec)
 - [ServingRuntimeSpec](#servingruntimespec)
 - [ServingRuntimeStatus](#servingruntimestatus)
+- [SharedPVCImportStatus](#sharedpvcimportstatus)
 - [StorageContainerSpec](#storagecontainerspec)
 - [StorageHelper](#storagehelper)
 - [StorageInitializerSpec](#storageinitializerspec)
@@ -2143,6 +2144,16 @@ LocalModelCacheSpec
   type="[NamespacedName](#namespacedname) array"
   required="true"
   description="LLM inference services using this local model"
+/><ApiField
+  name="conditions"
+  type="[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#condition-v1-meta) array"
+  required="false"
+  description="Observed cache state. In shared-PVC mode, Ready is the serving readiness contract."
+/><ApiField
+  name="sharedPVCImport"
+  type="[SharedPVCImportStatus](#sharedpvcimportstatus)"
+  required="false"
+  description="Last successful shared-PVC import; present only for a LocalModelNamespaceCache using pvcRef."
 />
 
 
@@ -2199,7 +2210,7 @@ LocalModelCacheSpec
 **Appears in:**
 - [LocalModelNamespaceCache](#localmodelnamespacecache)
 
-LocalModelNamespaceCacheSpec defines the spec for namespace-scoped local model cache
+LocalModelNamespaceCacheSpec defines the spec for namespace-scoped local model cache. Exactly one of nodeGroups and pvcRef must be set.
 
 ##### Fields
 
@@ -2214,17 +2225,27 @@ LocalModelNamespaceCacheSpec defines the spec for namespace-scoped local model c
   name="modelSize"
   type="[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#quantity-resource-api)"
   required="true"
-  description="Model size to make sure it does not exceed the disk space reserved for local models. The limit is defined on the NodeGroup."
+  description="Model size used to check available storage on the selected node group or referenced PVC."
 /><ApiField
   name="nodeGroups"
   type="string array"
-  required="true"
-  description="group of nodes to cache the model on."
+  required="false"
+  description="Nodes for the node-local cache mode. Mutually exclusive with pvcRef."
+/><ApiField
+  name="pvcRef"
+  type="string"
+  required="false"
+  description="Name of a pre-created ReadWriteMany filesystem PVC in the cache namespace. Selects shared-PVC import mode; immutable and mutually exclusive with nodeGroups."
 /><ApiField
   name="serviceAccountName"
   type="string"
   required="false"
-  description="ServiceAccountName specifies the service account to use for credential lookup."
+  description="ServiceAccount for credential lookup. In shared-PVC mode it must exist in the cache namespace."
+/><ApiField
+  name="imagePullSecrets"
+  type="[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#localobjectreference-v1-core) array"
+  required="false"
+  description="OCI import secret. In shared-PVC mode it must exist in the cache namespace."
 /><ApiField
   name="storage"
   type="[LocalModelStorageSpec](#localmodelstoragespec)"
@@ -3116,6 +3137,32 @@ are hammered out.
 ServingRuntimeStatus defines the observed state of ServingRuntime
 
 
+
+
+#### SharedPVCImportStatus
+
+
+
+**Appears in:**
+- [LocalModelCacheStatus](#localmodelcachestatus)
+
+SharedPVCImportStatus records a completed import onto a shared PVC.
+
+##### Fields
+
+
+
+<ApiField
+  name="pvcUID"
+  type="string"
+  required="true"
+  description="UID of the PVC onto which the model was imported. A recreated claim has a new UID and requires a new import."
+/><ApiField
+  name="completionTime"
+  type="[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#time-v1-meta)"
+  required="false"
+  description="Time the import Job completed."
+/>
 
 
 #### StorageContainerSpec
