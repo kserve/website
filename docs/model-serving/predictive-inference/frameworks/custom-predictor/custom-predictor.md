@@ -114,6 +114,17 @@ if __name__ == "__main__":
 `return_response_headers=True` can be added to return response headers for v1 and v2 endpoints
 :::
 
+#### Synchronous prediction and the event loop
+
+By default, KServe runs a synchronous `def predict(...)` handler on the model server's event loop. Long predictions
+can delay other requests and health probes on that loop. Blocking operations inside `async def predict(...)`, such
+as the image processing and model call in the AlexNet example above, also occupy the serving thread.
+
+For I/O with an async API, await the I/O in `async def predict(...)`. For thread-safe blocking I/O in a synchronous
+handler, pass `offload_sync_predict=True` to the `Model` constructor to run it on a worker thread. The
+[synchronous prediction guide](./sync-predict.md) shows how to find slow predictions in the logs, migrate an existing
+predictor, and compare latency before and after the change.
+
 ### Build Custom Serving Image with BuildPacks
 [Buildpacks](https://buildpacks.io/) allows you to transform your inference code into images that can be deployed on KServe without
 needing to define the `Dockerfile`. Buildpacks automatically determines the python application and then install the dependencies from the
@@ -203,7 +214,8 @@ You can supply additional environment variables on the container spec.
 - `STORAGE_URI`: load a model from a storage system supported by KServe e.g. `pvc://` `s3://`. This acts the same as `storageUri` when using a built-in predictor.
   The data will be available at `/mnt/models` in the container. For example, the following `STORAGE_URI: "pvc://my_model/model.onnx"` will be accessible at `/mnt/models/model.onnx`
 - `PROTOCOL`: specify the protocol version supported by the model e.g `V1`. This acts the same as `protocolVersion` when using a built-in predictor.
-- `KSERVE_LOGLEVEL`: sets the `kserve` and `kserve_trace`'s logger verbosity. Default is `INFO`.
+- `KSERVE_LOGLEVEL`: sets the log level for the `kserve` and `kserve.trace` loggers. The default is `INFO`.
+- `ASYNC_MODEL_WORKERS`: when set to a positive integer, synchronous predictions of models created with `offload_sync_predict=True` share a dedicated pool of this many threads in each serving process. Otherwise they use the event loop's default executor, sized by `--max_asyncio_workers`. See [Configure worker threads](./sync-predict.md#configure-worker-threads).
 
 Apply the YAML to deploy the InferenceService on KServe
 
