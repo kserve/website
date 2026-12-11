@@ -88,6 +88,42 @@ spec:
 
 In order to fully leverage the local caching capabilities of OCI images in the Modelcars setup, it is crucial to use a specific tag for your model image, rather than relying on the default `latest` tag. For instance, in the provided example, the tag `1.0` is utilized. This approach ensures that the modelcar image is pulled with a `IfNotPresent` policy, allowing for efficient use of local cache. On the other hand, using the `latest` tag, or omitting a tag altogether, defaults to a `Always` pull policy. This means the image would be re-downloaded every time a Pod restarts or scales up, negating the benefits of local caching and potentially leading to increased startup times.
 
+## Serving the model through a CSI driver (`oci+csi://`)
+
+Besides Modelcars, KServe can mount the model through a node-level CSI driver that implements the [ModelPack](https://github.com/modelpack) model CSI contract. KServe adds an inline CSI volume that uses the driver name `model.csi.modelpack.org` and the volume attribute `model.csi.modelpack.org/reference`. The driver pulls the OCI artifact once per node and mounts the model directory read-only into the pod, so there is no sidecar and no init container, and pods on the same node share one copy of the model. Registry credentials are handled by the driver, not by KServe.
+
+**Requirements:**
+
+- A CSI driver implementing that contract installed on the nodes that can run the predictor, for example llmman-csi from [llmman](https://github.com/llmmanorg/llmman) (Helm chart `deploy/helm/llmman-csi`).
+- Kubernetes 1.25 or newer (inline CSI ephemeral volumes).
+- `enableOciModelSupport: true` in the `storageInitializer` configuration, the same switch as for the other OCI modes. An `LLMInferenceService` that uses the explicit `oci+csi://` scheme does not need it.
+
+Use the `oci+csi://` schema in the `storageUri` of an `InferenceService`:
+
+```yaml
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: my-inference-service
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: sklearn
+      storageUri: oci+csi://registry.example.com/my-org/my-model:v1
+```
+
+For an `LLMInferenceService`, set the same URI in `spec.model.uri`, for example `oci+csi://registry.example.com/my-org/my-model:v1`.
+
+Alternatively, set `ociModelMode: csi` in the `storageInitializer` configuration, so that plain `oci://` URIs use the driver instead of Modelcars.
+
+If the driver is installed under a different name on your cluster (a driver name is unique per cluster), set the optional `ociCsiDriverName` key in the `storageInitializer` configuration to that name. When it is empty, `model.csi.modelpack.org` is used. The volume attribute key stays `model.csi.modelpack.org/reference`.
+
+**Limitations:**
+
+- The volume is read-only and mounted at `/mnt/models` without a `subPath`.
+- Local model caching does not support this mode: `LocalModelCache` and `LocalModelNamespaceCache` reject `oci+csi://` sources.
+
 ## Example
 
 Let's see how modecars work by deploying the [getting started example](../../../getting-started/predictive-first-isvc.md) by using an OCI image and check how it is different to the startup with a storage-initalizer init-container.
