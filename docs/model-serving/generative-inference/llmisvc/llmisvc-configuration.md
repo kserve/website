@@ -770,7 +770,12 @@ If more than one source supplies a config, the first match wins:
 4. The controller-generated default.
 
 :::warning
-Some plugins currently need `inline` and do not work through `ref`: `predicted-latency-producer` (latency-predictor sidecar injection), and `token-producer` or the legacy `precise-prefix-cache-scorer` (standalone tokenizer deployment). Plugin detection runs before ref resolution, so with `ref` the supporting preset is never merged in - the latency predictor logs a warning event and skips the sidecar, and the tokenizer fails to deploy with no diagnostic at all. Use `inline` when your config names any of them.
+`predicted-latency-producer` is deprecated. The current controller no longer
+injects its former training and prediction sidecars; remove the plugin from
+custom Endpoint Picker configurations. `token-producer` and the legacy
+`precise-prefix-cache-scorer` still need `inline` rather than `ref` for
+standalone tokenizer deployment. Their detection runs before `ref` resolution,
+so a referenced config does not trigger the supporting preset.
 :::
 
 ---
