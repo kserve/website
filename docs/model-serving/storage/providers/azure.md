@@ -97,6 +97,36 @@ Apply the `sklearn-azure.yaml`.
 kubectl apply -f sklearn-azure.yaml
 ```
 
+### Azure Blob prefix matching
+
+By default, the Python storage initializer downloads blobs whose names start
+with the path in the Azure Blob `storageUri`. Azure Blob paths with a trailing
+slash can still match similarly named paths in this mode.
+
+Add `?strictPrefix=true` to match the exact blob key or blobs under the requested
+directory.
+
+```yaml
+storageUri: "https://modelstoreaccount.blob.core.windows.net/model-store/models/bert/?strictPrefix=true"
+```
+
+If the URI already contains a shared access signature (SAS) query string,
+append `&strictPrefix=true`.
+
+Use this option with the Python storage initializer. For workloads that download
+models through the Go model agent, keep the existing storage URI format.
+
+:::warning[Legacy Azure Blob prefix matching is deprecated]
+
+The storage initializer logs a deprecation warning when strict matching is
+disabled. Strict matching will become the default in a future release.
+
+To prepare, use the full blob key for a single file, for example
+`https://modelstoreaccount.blob.core.windows.net/model-store/model.joblib`.
+For a directory of artifacts, use the full directory path.
+
+:::
+
 ### Configuring blob download
 
 There are a number of environment variables that allow to configure azure blob download parallelization:
