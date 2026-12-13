@@ -76,6 +76,7 @@ spec:
         name: huggingface
       args:
         - --model_name=bert
+        - --backend=huggingface
       storageUri: "hf://google-bert/bert-base-uncased"
       resources:
         limits:
@@ -151,6 +152,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=bert
+        - --backend=huggingface
       storageUri: "hf://google-bert/bert-base-uncased"
       resources:
         limits:
@@ -251,6 +253,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=bert
+        - --backend=huggingface
         - --return_probabilities
       storageUri: "hf://google-bert/bert-base-uncased"
       resources:
@@ -306,6 +309,7 @@ spec:
       protocolVersion: v2
       args:
         - --model_name=bert
+        - --backend=huggingface
         - --return_logits
       storageUri: "hf://google-bert/bert-base-uncased"
       resources:

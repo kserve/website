@@ -225,7 +225,7 @@ When making code changes that affect functionality:
 4. **Use clear language**: Avoid jargon and explain complex concepts
 5. **Add examples**: Code samples help users understand concepts quickly
 6. **Preview changes**: Test documentation changes locally before submitting
-7. **Submit documentation PRs** to the [kserve/website](ghttps://github.com/kserve/website) repository.
+7. **Submit documentation PRs** to the [kserve/website](https://github.com/kserve/website) repository.
 
 Your PR should be 100% complete, including:
 - All test cases (including e2e tests for new features)
@@ -238,7 +238,7 @@ For new features, add e2e tests in the [test/e2e directory](https://github.com/k
 
 For additional guidance, see [Writing Good Pull Requests](https://github.com/istio/istio/wiki/Writing-Good-Pull-Requests).
 
-### 9. Respond to Feedback
+### 10. Respond to Feedback
 
 After submitting a PR:
 - CI tests will run automatically
