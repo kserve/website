@@ -153,7 +153,7 @@ kubectl port-forward --namespace knative-monitoring $(kubectl get pods --namespa
 
 ### Create the InferenceService
 
-Apply the same TensorFlow example CR but with `scaleMetric` set to `qps`:
+Apply the same TensorFlow example CR but with `scaleMetric` set to `rps`:
 
 ```yaml
 apiVersion: "serving.kserve.io/v1beta1"
@@ -163,7 +163,7 @@ metadata:
 spec:
   predictor:
     scaleTarget: 1
-    scaleMetric: qps
+    scaleMetric: rps
     model:
       modelFormat:
         name: tensorflow

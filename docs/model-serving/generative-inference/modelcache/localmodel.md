@@ -378,7 +378,8 @@ metadata:
   name: meta-llama3-8b-instruct-gptq
 spec:
   modelSize: 10Gi
-  nodeGroup: workers
+  nodeGroups:
+  - workers
   sourceModelUri: hf://meta-llama/meta-llama-3-8b-instruct
 status:
   copies:

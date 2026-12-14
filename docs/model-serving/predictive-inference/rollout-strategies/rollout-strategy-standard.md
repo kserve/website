@@ -48,8 +48,8 @@ spec:
         maxSurge: "1"            # Allow one extra pod
     
   transformer:
-    custom:
-      container:
+    containers:
+      - name: kserve-container
         image: my-transformer:latest
     # Resource-efficient deployment strategy
     deploymentStrategy:
