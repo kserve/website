@@ -99,9 +99,8 @@ To resolve this, set `securityContext.fsGroup: 1000` on the pod spec so the kube
 ```yaml
 spec:
   predictor:
-    podSpec:
-      securityContext:
-        fsGroup: 1000
+    securityContext:
+      fsGroup: 1000
 ```
 
 KServe does not set `fsGroup` automatically to avoid unintended side effects on user-supplied containers. If your CSI driver is configured with `fsGroupPolicy: File`, the driver handles ownership automatically and no pod-level setting is needed.
