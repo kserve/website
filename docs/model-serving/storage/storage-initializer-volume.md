@@ -103,4 +103,4 @@ spec:
       fsGroup: 1000
 ```
 
-KServe does not set `fsGroup` automatically to avoid unintended side effects on user-supplied containers. If your CSI driver is configured with `fsGroupPolicy: File`, the driver handles ownership automatically and no pod-level setting is needed.
+KServe does not set `fsGroup` automatically to avoid unintended side effects on user-supplied containers. A CSI driver configured with `fsGroupPolicy: File` still needs the pod's `securityContext.fsGroup` to specify the group used for volume ownership changes.
