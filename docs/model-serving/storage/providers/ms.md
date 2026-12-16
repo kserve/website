@@ -201,6 +201,12 @@ For a separate prefill workload, also set
 `spec.prefill.template.serviceAccountName: modelscope`. KServe injects
 `MODELSCOPE_API_TOKEN` into the storage initializer through a Secret reference.
 
+A new standalone tokenizer inherits the main workload's ServiceAccount unless
+its template selects one. An existing tokenizer keeps its deployed account.
+To change that account, set
+`spec.router.scheduler.tokenizer.template.serviceAccountName: modelscope`.
+The account used by the tokenizer must also reference the ModelScope token Secret.
+
 The same base-model URI works with single-node, multi-node, and prefill workloads.
 Standalone tokenizer containers download only tokenizer and configuration files.
 Setting `spec.storageInitializer.enabled: false` disables automatic downloads.
