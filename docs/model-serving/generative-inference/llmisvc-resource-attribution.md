@@ -14,20 +14,103 @@ one core add up to **1.5 requested cores**. Actual CPU consumption requires a us
 
 ## Scrape the controller securely
 
-Use the [controller setup guide](https://github.com/kserve/kserve/blob/master/docs/samples/metrics-and-monitoring/llmisvc-resource-attribution.md)
-and its [ServiceMonitor and RBAC manifest](https://github.com/kserve/kserve/blob/master/docs/samples/metrics-and-monitoring/llmisvc-controller-servicemonitor.yaml)
-with Prometheus Operator. The controller exposes these metrics separately from vLLM and the scheduler.
+This example requires Prometheus Operator. It assumes the `kserve-llmisvc-resources` Helm release
+in the default KServe namespace (`kserve`). The controller serves `/metrics` over HTTPS
+on port `8443`, separately from vLLM and the scheduler. For other installations, see the
+[controller setup guide](https://github.com/kserve/kserve/blob/master/docs/samples/metrics-and-monitoring/llmisvc-resource-attribution.md).
 
-1. Keep HTTPS enabled on the controller's `/metrics` endpoint (port `8443` by default).
-   Mount `tls.crt` and `tls.key` in the directory passed to `--metrics-cert-path`.
-   The sample expects a certificate valid for `llmisvc-controller-manager-service.kserve.svc`.
-   Configure the monitor to trust the issuing CA. The default self-signed certificate
-   does not work with the sample's CA verification.
-2. Grant the scraper service account `get` on the non-resource URL `/metrics`.
-   Configure the monitor's bearer token Secret and rotate the token before it expires.
-3. Check that Prometheus selects the monitor and its namespace. Keep `honorLabels: true`
-   and leave `overrideHonorLabels` disabled so `namespace` and `pod` identify the workload
-   when the controller target has labels with the same names.
+### Configure TLS
+
+Obtain a server certificate chain (`metrics-tls.crt`) with the DNS SAN
+`llmisvc-controller-manager-service.kserve.svc`, its private key (`metrics-tls.key`),
+and the issuing CA bundle (`metrics-ca.crt`). The sample cannot verify the controller's
+default ephemeral self-signed certificate.
+
+```bash
+kubectl -n kserve create secret tls kserve-llmisvc-metrics-tls \
+  --cert=metrics-tls.crt --key=metrics-tls.key
+kubectl -n kserve create configmap kserve-llmisvc-metrics-ca \
+  --from-file=ca.crt=metrics-ca.crt
+```
+
+Save the following as `metrics-values.yaml`. Helm replaces lists even with `--reuse-values`.
+If you already use any of these three lists, include their existing entries in the
+corresponding lists below. Keep HTTPS enabled and specify `--metrics-cert-path` only once.
+
+```yaml
+kserve:
+  llmisvc:
+    controller:
+      extraArgs:
+        - "--metrics-cert-path=/etc/kserve/metrics-tls"
+      extraVolumes:
+        - name: metrics-tls
+          secret:
+            secretName: kserve-llmisvc-metrics-tls
+      extraVolumeMounts:
+        - name: metrics-tls
+          mountPath: /etc/kserve/metrics-tls
+          readOnly: true
+```
+
+Set `KSERVE_CHART_VERSION` to the installed chart version shown by `helm list -n kserve`.
+Confirm that the chart supports these values. Wait for the rollout to succeed before scraping.
+
+```bash
+helm upgrade kserve-llmisvc-resources \
+  oci://ghcr.io/kserve/charts/kserve-llmisvc-resources \
+  -n kserve --version "${KSERVE_CHART_VERSION:?Set the installed chart version}" \
+  --reuse-values -f metrics-values.yaml
+kubectl -n kserve rollout status deployment/llmisvc-controller-manager
+```
+
+### Authorize the scraper
+
+From the root of the KServe source tree matching your installation, apply the
+[ServiceMonitor and RBAC manifest](https://github.com/kserve/kserve/blob/master/docs/samples/metrics-and-monitoring/llmisvc-controller-servicemonitor.yaml).
+It grants the scraper ServiceAccount only `get` on the non-resource URL `/metrics`.
+
+```bash
+kubectl apply -f docs/samples/metrics-and-monitoring/llmisvc-controller-servicemonitor.yaml
+```
+
+Run this Bash pipeline to create or refresh the bearer token Secret. Automate renewal
+before expiration. The API server determines the actual lifetime. Restrict Secret access
+to the monitoring stack and the identity that rotates the token.
+
+```bash
+set -o pipefail
+kubectl -n kserve create token kserve-llmisvc-metrics-scraper --duration=1h \
+  | tr -d '\n' \
+  | kubectl -n kserve create secret generic kserve-llmisvc-metrics-scraper-token \
+      --from-file=token=/dev/stdin --dry-run=client -o yaml \
+  | kubectl apply --server-side -f -
+```
+
+### Verify access and discovery
+
+If you can impersonate the scraper, the first command should return `yes`.
+Compare the monitor and namespace labels with the selectors on your Prometheus resource.
+
+```bash
+kubectl auth can-i get /metrics \
+  --as=system:serviceaccount:kserve:kserve-llmisvc-metrics-scraper
+kubectl -n kserve get servicemonitor kserve-llmisvc-controller --show-labels
+kubectl get namespace kserve --show-labels
+kubectl get prometheus -A
+```
+
+Set `PROMETHEUS_NAMESPACE` and `PROMETHEUS_NAME` from the last command's output.
+
+```bash
+kubectl -n "$PROMETHEUS_NAMESPACE" get prometheus "$PROMETHEUS_NAME" -o yaml
+```
+
+Check that `spec.serviceMonitorSelector` matches the monitor and
+`spec.serviceMonitorNamespaceSelector` includes `kserve`. Keep the monitor's
+`honorLabels: true` and leave `spec.overrideHonorLabels` disabled so `namespace` and
+`pod` identify the workload. In the Prometheus **Targets** page, confirm that the
+`llmisvc-controller-manager-service` target is **UP**.
 
 ## Check inventory health
 
