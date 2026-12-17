@@ -34,7 +34,7 @@ Do not deploy `InferenceServices` in control plane namespaces (i.e. namespaces w
 <Tabs>
 <TabItem value="kubectl" label="Apply from stdin" default>
 
-```yaml
+```bash
 kubectl apply -n kserve-test -f - <<EOF
 apiVersion: "serving.kserve.io/v1beta1"
 kind: "InferenceService"

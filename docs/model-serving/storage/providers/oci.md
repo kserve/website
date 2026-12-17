@@ -94,7 +94,7 @@ Let's see how modecars work by deploying the [getting started example](../../../
 
 Assuming you have setup a namespace `kserve-test` that is KServe enabled, create an `InferenceService` that uses an `oci://` storage URL:
 
-```yaml    
+```bash
 kubectl apply -n kserve-test -f - <<EOF
 apiVersion: "serving.kserve.io/v1beta1"
 kind: "InferenceService"
