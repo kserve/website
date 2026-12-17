@@ -122,7 +122,7 @@ If the driver is installed under a different name on your cluster (a driver name
 **Limitations:**
 
 - The volume is read-only and mounted at `/mnt/models` without a `subPath`.
-- Other storage sources, such as LoRA adapters downloaded by the storage initializer, cannot use a mount path under the model mount, because the volume is read-only.
+- Other storage sources, such as LoRA adapters downloaded by the storage initializer, cannot be downloaded into the model mount itself, because the volume is read-only. Use a mount path outside it.
 - Local model caching does not support this mode: `LocalModelCache` and `LocalModelNamespaceCache` reject `oci+csi://` sources.
 
 ## Example
