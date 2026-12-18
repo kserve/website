@@ -240,7 +240,7 @@ Follow these steps to serve the Hugging Face vLLM model using a multi-node setup
 
 First, create a PVC for model storage. Be sure to update `%fileStorageClassName%` with your actual storage class.
 
-```yaml
+```bash
 kubectl apply -f - <<EOF
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -262,7 +262,7 @@ EOF
 To download the model, export your Hugging Face token (`HF_TEST_TOKEN`) as an environment variable. Replace `%token%` with your actual token.
 
 
-```yaml
+```bash
 export HF_TEST_TOKEN=%token%
 export MODEL=meta-llama/Meta-Llama-3-8B-Instruct
 
@@ -283,7 +283,7 @@ kubectl apply -f https://github.com/kserve/kserve/blob/master/config/runtimes/ks
 
 Finally, deploy the model using the following InferenceService configuration:
 
-```yaml
+```bash
 kubectl apply -f - <<EOF
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
