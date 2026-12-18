@@ -64,21 +64,21 @@ kind: InferenceService
 metadata:
   name: sklearn-iris
 spec:
-predictor:
-  logger:
-    mode: all
-    url: s3://[YOUR_BUCKET_NAME]
-    storage:
-      path: /logs
-      parameters:
-        type: s3
-        format: json
-      key: logger-credentials
-      serviceAccountName: logger-sa
-  model:
-    modelFormat:
-      name: sklearn
-    storageUri: gs://kfserving-examples/models/sklearn/1.0/model
+  predictor:
+    logger:
+      mode: all
+      url: s3://[YOUR_BUCKET_NAME]
+      storage:
+        path: /logs
+        parameters:
+          type: s3
+          format: json
+        key: logger-credentials
+        serviceAccountName: logger-sa
+    model:
+      modelFormat:
+        name: sklearn
+      storageUri: gs://kfserving-examples/models/sklearn/1.0/model
 ```
 
 ## Storage Format

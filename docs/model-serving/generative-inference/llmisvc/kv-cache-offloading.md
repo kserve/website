@@ -20,18 +20,17 @@ to disk. On a cache hit, blocks are promoted back up the chain.
 
 ## Configuration
 
-KV cache offloading is configured under `spec.workload.kvCacheOffloading`:
+KV cache offloading is configured under `spec.kvCacheOffloading`:
 
 ```yaml
 spec:
-  workload:
-    kvCacheOffloading:
-      cpu: "10Gi"           # CPU RAM tier size
-      evictionPolicy: lru   # lru (least recently used) or arc (adaptive replacement cache)
-      secondary:            # optional disk tiers
-        - fileSystem:
-            emptyDir:
-              size: "100Gi"
+  kvCacheOffloading:
+    cpu: "10Gi"           # CPU RAM tier size
+    evictionPolicy: lru   # lru (least recently used) or arc (adaptive replacement cache)
+    secondary:            # optional disk tiers
+      - fileSystem:
+          emptyDir:
+            size: "100Gi"
 ```
 
 ### Fields
@@ -153,14 +152,13 @@ spec:
             cpu: '4'
             memory: 32Gi
             nvidia.com/gpu: "1"
-  workload:
-    kvCacheOffloading:
-      cpu: "10Gi"
-      evictionPolicy: lru
-      secondary:
-        - fileSystem:
-            emptyDir:
-              size: "100Gi"
+  kvCacheOffloading:
+    cpu: "10Gi"
+    evictionPolicy: lru
+    secondary:
+      - fileSystem:
+          emptyDir:
+            size: "100Gi"
 ```
 
 Apply the manifest:

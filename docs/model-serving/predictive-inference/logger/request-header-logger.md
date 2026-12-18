@@ -19,19 +19,19 @@ kind: InferenceService
 metadata:
   name: sklearn-iris
 spec:
-predictor:
-  logger:
-    mode: all
-    url: http://message-dumper.default/
-    metadataHeaders:
-      - "x-request-id"
-      - "x-b3-traceid"
-      - "x-b3-spanid"
-      - "x-b3-flags"
-  model:
-    modelFormat:
-      name: sklearn
-    storageUri: gs://kfserving-examples/models/sklearn/1.0/model
+  predictor:
+    logger:
+      mode: all
+      url: http://message-dumper.default/
+      metadataHeaders:
+        - "x-request-id"
+        - "x-b3-traceid"
+        - "x-b3-spanid"
+        - "x-b3-flags"
+    model:
+      modelFormat:
+        name: sklearn
+      storageUri: gs://kfserving-examples/models/sklearn/1.0/model
 ```
 
 ## Common Headers for Tracing
