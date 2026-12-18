@@ -77,6 +77,34 @@ spec:
 - Adapter names are case-sensitive
 - All adapters are loaded at startup (no dynamic loading)
 
+### Adapter-Aware Scheduling
+
+When `spec.model.lora.adapters` is non-empty and KServe supplies the default
+scheduler configuration, the controller adds `lora-affinity-scorer` to the
+Endpoint Picker's plugin list and adds a `pluginRef` with weight `4` to each
+scheduling profile. The scorer prefers endpoints where the requested adapter
+is already active. No extra scheduler configuration is needed for this default
+path.
+
+KServe does not add the scorer to a scheduler configuration you provide through
+`spec.router.scheduler.config` or the scheduler container's `--config-text` or
+`--config-file` argument. If you manage the Endpoint Picker configuration
+yourself, include the plugin and a profile entry when you want adapter
+affinity:
+
+```yaml
+plugins:
+  - type: lora-affinity-scorer
+schedulingProfiles:
+  - name: default
+    plugins:
+      - pluginRef: lora-affinity-scorer
+        weight: 4
+```
+
+This is a fragment; retain the other plugins and profiles required by your
+scheduler configuration.
+
 ---
 
 ## Supported URI Schemes
