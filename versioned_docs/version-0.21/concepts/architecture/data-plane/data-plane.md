@@ -403,10 +403,10 @@ The gRPC implementation offers a high-performance alternative with strong typing
 ## Next Steps
 
 ### For Generative Inference
-- Learn about vLLM integration for efficient LLM serving
-- Understand model sharding and distribution for large language models
-- Explore streaming APIs for token-by-token generation
-- Implement caching strategies for improved LLM performance
+- Learn about [vLLM integration](../../../model-serving/generative-inference/overview.md) for efficient LLM serving
+- Understand [model sharding and distribution](../../../model-serving/generative-inference/multi-node/multi-node.md) for large language models
+- Explore [streaming APIs](../../../model-serving/generative-inference/tasks/text-generation/text-generation.md#streaming-responses) for token-by-token generation
+- Implement [caching strategies](../../../model-serving/generative-inference/kvcache-offloading/kvcache-offloading.md) for improved LLM performance
 
 ### For Predictive Inference
 - Review [V1 Protocol](./v1-protocol.md) and [Open Inference Protocol / V2 Protocol](./v2-protocol/v2-protocol.md) documentation for detailed API specifications
