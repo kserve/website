@@ -18,7 +18,8 @@ LLMInferenceService uses status conditions to represent readiness. The top-level
 
 `PresetsCombined` is **not** part of the `Ready` rollup. It is a separate gate: when config resolution fails, the reconciler short-circuits before reaching workload or router reconciliation, so `WorkloadsReady` and `RouterReady` stay at their previous values (or `Unknown` on a new service). Consumers should check `PresetsCombined` independently.
 
-Optional conditions (marked below) are only present when the corresponding feature is enabled - missing conditions do not block readiness.
+Optional conditions (marked below) appear when the corresponding feature is
+configured or requested; missing conditions do not block readiness.
 
 ```
 Ready (= WorkloadsReady ∧ RouterReady)
@@ -39,6 +40,7 @@ PresetsCombined                                   (independent gate, not part of
 
 GroupReady                                        (independent, only with routing group)
 GroupDegraded                                     (independent, only when group has divergent members)
+DisaggregatedSetUsed                              (independent, only when requested)
 ```
 
 ---
@@ -116,6 +118,7 @@ Ready (= WorkloadsReady ∧ RouterReady)
 GroupReady                               (independent)
 GroupDegraded                            (independent)
 PerModelPathsDropped                     (independent)
+DisaggregatedSetUsed                     (independent when requested)
 ```
 
 When an LLMInferenceService is part of a routing group, `.status.router.group` contains the full group topology:
@@ -158,6 +161,12 @@ A force-stopped member stays visible with its declared weight:
 | `group.members[].weight` | `int32` | The member's declared weight from spec |
 | `group.members[].stopped` | `bool` | True when the member has the force-stop annotation |
 | `group.members[].backendRef` | `BackendObjectReference` | The resolved backend reference used in HTTPRoute weighted routing |
+
+### DisaggregatedSet Condition
+
+`DisaggregatedSetUsed` is also independent of `Ready`. It is `True` when the
+[DisaggregatedSet backend](./disaggregated-set.md) is selected, `False` with a
+reason when requested but unavailable, and absent when not requested.
 
 ### Per-Model Path Conditions
 

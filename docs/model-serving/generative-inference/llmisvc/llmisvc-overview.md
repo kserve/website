@@ -178,6 +178,7 @@ This overview provides a high-level introduction to LLMInferenceService. For det
 - **[Configuration Guide](./llmisvc-configuration.md)**: Detailed spec reference and configuration patterns
 - **[Architecture Guide](../../../concepts/architecture/control-plane-llmisvc.md)**: System architecture and component interactions
 - **[Dependencies](./llmisvc-dependencies.md)**: Required infrastructure components
+- **[DisaggregatedSet](./disaggregated-set.md)**: Roll out prefill and decode roles together
 
 ### 🔧 Advanced Topics
 - **[Autoscaling with WVA](./autoscaling/llmisvc-autoscaling.md)**: Inference-aware autoscaling using the Workload Variant Autoscaler
