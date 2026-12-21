@@ -251,6 +251,21 @@ spec:
 
 The controller auto-injects OTEL environment variables into both the vLLM container and the EPP scheduler with `llmisvc.name` as a resource attribute. Each version gets a distinct trace identity, so you can filter and compare per-request latency in Jaeger or Tempo.
 
+### Using a private CA
+
+If your OTLP collector uses a certificate signed by a private CA, configure an HTTPS endpoint and reference the CA bundle in a ConfigMap. The ConfigMap must be in the same namespace as the `LLMInferenceService`, and the selected key should contain the PEM-encoded CA certificate. KServe mounts the referenced CA into the tracing-enabled components and configures their exporters to use it. A CA reference does not enable TLS for an `http://` endpoint.
+
+```yaml
+spec:
+  tracing:
+    exporterEndpoint: "https://otel-collector.kserve.svc:4317"
+    exporterCertificate:
+      name: otel-collector-ca
+      key: ca.crt
+```
+
+If the referenced ConfigMap or key is missing, Kubernetes reports a `FailedMount` for the affected pod.
+
 ### Tracing configuration
 
 Use the shared [`spec.tracing` field reference](../../observability/distributed-tracing.md#enable-tracing) and [sampling guidance](../../observability/distributed-tracing.md#sampling); runtime support determines which settings take effect.
