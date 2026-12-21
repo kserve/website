@@ -242,6 +242,9 @@ generate_crd_docs() {
 	# v1beta1 definition. Links in the v1beta1 section must point to #modelspec-1.
 	log_info "Post-processing: fixing ModelSpec anchor links in v1beta1 section..."
 	awk '{
+		# gofmt indents examples with a tab, which is invalid YAML indentation.
+		if ($0 ~ /^```/) in_yaml = ($0 == "```yaml")
+		if (in_yaml) sub(/^\t/, "  ")
 		if ($0 ~ /^## serving\.kserve\.io\/v1beta1/) in_v1beta1 = 1
 		if (in_v1beta1) gsub(/#modelspec\)/, "#modelspec-1)")
 		print
