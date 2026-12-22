@@ -39,8 +39,8 @@ Kubernetes version.
 | Kubernetes Version | Recommended Istio Version | Recommended Knative Version |
 |:-------------------|:--------------------------|:----------------------------|
 | 1.32               | 1.27,1.28                 | 1.19,1.20                   |
-| 1.33               | 1.27,1.28                 | 1.19,1.20                   |
-| 1.34               | 1.28                      | 1.19,1.20                   |
+| 1.33               | 1.27,1.28                 | 1.21.1                      |
+| 1.34               | 1.28                      | 1.21.1                      |
 
 ## 1. Install Knative Serving
 Please refer to [Knative Serving install guide](https://knative.dev/docs/admin/install/serving/install-serving-with-yaml/).
@@ -48,10 +48,6 @@ Please refer to [Knative Serving install guide](https://knative.dev/docs/admin/i
 :::tip
 If you are looking to use PodSpec fields such as nodeSelector, affinity or tolerations which are now supported in the v1beta1 API spec, 
 you need to turn on the corresponding [feature flags](https://knative.dev/docs/admin/serving/feature-flags) in your Knative configuration.
-:::
-    
-:::warning
-Knative 1.13.1 requires Istio 1.20+, gRPC routing does not work with previous Istio releases, see [release notes](https://github.com/knative/serving/releases/tag/knative-v1.13.1).
 :::
 
 ## 2. Install Networking Layer
