@@ -25,9 +25,9 @@ LLMInferenceService is designed specifically for **Generative AI** workloads (LL
 
 - **Kubernetes**: Version 1.32+
 - **Cert Manager**: Version 1.18.0+
-- **Gateway API**: Version 1.3.0+
-- **Gateway API Inference Extension (GIE)**: Version 1.2.0
-- **Gateway Provider**: Envoy Gateway v1.5.0+ 
+- **Gateway API**: Version 1.6.2+
+- **Gateway API Inference Extension (GIE)**: Version 1.6.2
+- **Gateway Provider**: Envoy Gateway v1.8.1+ 
 - **LeaderWorkerSet**: Version 0.6.2+ (for multi-node deployments)
 
 :::tip
