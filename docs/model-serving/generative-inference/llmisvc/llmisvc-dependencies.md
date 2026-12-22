@@ -156,14 +156,14 @@ Gateway API is a **specification**, not an implementation. The actual traffic ro
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.0/cert-manager.yaml
 
 # Step 2: Install Gateway API CRDs
-kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.2.1/standard-install.yaml
+kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.2/standard-install.yaml
 
 # Step 3: Install GIE CRDs (BEFORE Gateway Provider!)
-kubectl apply -f https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/download/v0.3.0/install.yaml
+kubectl apply -f https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/download/v1.6.2/install.yaml
 
 # Step 4: Install Gateway Provider (Envoy Gateway example)
 helm install eg oci://docker.io/envoyproxy/gateway-helm \
-  --version v1.2.4 \
+  --version v1.8.1 \
   -n envoy-gateway-system --create-namespace
 
 # Step 5: Install LWS Operator (if using multi-node)
