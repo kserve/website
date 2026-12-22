@@ -72,6 +72,13 @@ find docs/ -type f -name "*.md" \
 find docs/ -type f -name "*.md" \
   -exec sed -i "s|\(image: kserve/[^:]*:\)v$current_version\\.0|\1v$new_version.0|g" {} +
 
+# Update the Kustomize resource ref and controller image tag together.
+current_minor_pattern=${current_version//./\\.}
+sed -i \
+  -e "s|\(config/default?ref=\)v$current_minor_pattern\\.0$|\1v$new_version.0|" \
+  -e "s|^\(    newTag: \)v$current_minor_pattern\\.0$|\1v$new_version.0|" \
+  docs/install/upgrade-guide.md
+
 # Update kserve-install.sh --kserve-version flag (including .0 patch version)
 find docs/ -type f -name "*.md" \
   -exec sed -i "s|--kserve-version v$current_version\\.0|--kserve-version v$new_version.0|g" {} +
