@@ -871,7 +871,7 @@ spec:
   model:
     uri: hf://meta-llama/Llama-2-70b-hf
     name: meta-llama/Llama-2-70b-hf
-    criticality: High
+    criticality: Critical
 
   # Multi-node workload with data parallelism
   parallelism:
