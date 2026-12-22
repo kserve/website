@@ -9,34 +9,58 @@ This guide provides release-specific important information you should know when 
 Always review the relevant release notes before upgrading in production environments.
 :::
 
-## General Upgrade Process
+## Routine upgrades between split-chart versions
 
-:::info
-The upgrade methods shown below were the standard process for **versions prior to v0.17.0**.
+If your cluster already uses the split-chart Helm layout introduced in v0.17.0 (releases such as `kserve-crd`, `kserve-resources`, and `kserve-runtime-configs`), upgrade each installed release in place. The one-time migration steps below are **not** needed for these routine upgrades.
 
-**For v0.17.0 and later**, the Helm chart architecture has been completely restructured. You **cannot** use a simple `helm upgrade` command. Instead, you must follow the specific migration steps outlined in the [v0.17.0 section](#upgrading-to-v0170) below.
+:::tip
+Run `helm list -n kserve` first to confirm the release names installed in your cluster, then upgrade only the releases you have.
 :::
 
-### Using Helm (Pre-v0.17.0)
-
-To upgrade KServe using Helm for versions before v0.17.0:
+### Using Helm
 
 ```bash
-# Upgrade KServe CRDs (if needed)
+# Upgrade the CRD release first
 helm upgrade kserve-crd oci://ghcr.io/kserve/charts/kserve-crd \
   --version <NEW_VERSION> \
   --namespace kserve
 
-# Upgrade KServe resources
-helm upgrade kserve oci://ghcr.io/kserve/charts/kserve \
+# Upgrade the core KServe resources
+helm upgrade kserve oci://ghcr.io/kserve/charts/kserve-resources \
+  --version <NEW_VERSION> \
+  --namespace kserve \
+  --reuse-values
+
+# If installed, upgrade the LocalModel CRD and resources
+helm upgrade kserve-localmodel-crd oci://ghcr.io/kserve/charts/kserve-localmodel-crd \
+  --version <NEW_VERSION> \
+  --namespace kserve
+
+helm upgrade kserve-localmodel-resources oci://ghcr.io/kserve/charts/kserve-localmodel-resources \
+  --version <NEW_VERSION> \
+  --namespace kserve \
+  --reuse-values
+
+# If installed, upgrade the LLMInferenceService CRD and resources
+helm upgrade kserve-llmisvc-crd oci://ghcr.io/kserve/charts/kserve-llmisvc-crd \
+  --version <NEW_VERSION> \
+  --namespace kserve
+
+helm upgrade kserve-llmisvc-resources oci://ghcr.io/kserve/charts/kserve-llmisvc-resources \
+  --version <NEW_VERSION> \
+  --namespace kserve \
+  --reuse-values
+
+# If installed, upgrade the runtime configs release
+helm upgrade kserve-runtime-configs oci://ghcr.io/kserve/charts/kserve-runtime-configs \
   --version <NEW_VERSION> \
   --namespace kserve \
   --reuse-values
 ```
 
-### Using Kustomize
+Use the same `<NEW_VERSION>` for all installed KServe charts. `--reuse-values` preserves your existing chart values; check the release notes if a release requires new values or changed defaults.
 
-To upgrade KServe using Kustomize:
+### Using Kustomize
 
 ```bash
 # Update the version in your kustomization.yaml or use the new release URL
@@ -45,7 +69,13 @@ kubectl apply --server-side -k "github.com/kserve/kserve/config/default?ref=v<NE
 
 ---
 
-## Upgrading v0.16.0 to v0.17.0
+## One-time migration: moving onto the v0.17.0+ chart layout {#upgrading-to-v0170}
+
+:::info
+This section is a one-time migration for clusters running a version **prior to v0.17.0**. It changes Helm release names, CRD ownership, and runtime config ownership.
+
+If your cluster already uses the split-chart layout, do **not** repeat these steps; follow [Routine upgrades between split-chart versions](#routine-upgrades-between-split-chart-versions) instead.
+:::
 
 ### v0.17.0 Breaking Changes
 
@@ -99,6 +129,8 @@ If you do not follow the correct sequence:
 Failure to follow these steps precisely can result in data loss and service disruption.
 :::
 
+Use the same `<TARGET_VERSION>` for every KServe chart in the steps below. It must be `v0.17.0` or later. For example, use `v0.17.0` to finish the layout migration and then apply routine upgrades, or use your desired current release if you are jumping directly to it.
+
 #### Step 1: Upgrade CRDs
 
 First, protect existing CRDs from deletion and upgrade them:
@@ -112,7 +144,7 @@ done
 
 # 2. Upgrade main KServe CRDs
 helm upgrade -i kserve-crd oci://ghcr.io/kserve/charts/kserve-crd \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace
 
@@ -123,18 +155,18 @@ done
 
 # 4. Upgrade LocalModel CRDs
 helm upgrade -i kserve-localmodel-crd oci://ghcr.io/kserve/charts/kserve-localmodel-crd \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace
 
-# 5. (Optional, if usingllmisvc) Change release ownership for LLMIsvc CRDs
+# 5. (Optional, if using LLMIsvc) Change release ownership for LLMIsvc CRDs
 for crd in $(kubectl get crd -o name | grep llmisvc); do
   kubectl annotate "$crd" meta.helm.sh/release-name=kserve-llmisvc-crd --overwrite
 done
 
 # 6. (Optional, if using llmisvc) Upgrade LLMIsvc CRDs
 helm upgrade -i kserve-llmisvc-crd oci://ghcr.io/kserve/charts/kserve-llmisvc-crd \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace
 
@@ -175,7 +207,7 @@ done
 # Set llmisvcConfigs.enabled=true if you are using LLMIsvc
 helm upgrade -i kserve-runtime-configs \
   oci://ghcr.io/kserve/charts/kserve-runtime-configs \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace \
   --wait \
@@ -201,20 +233,20 @@ Finally, upgrade the controller deployments:
 # 1. Upgrade KServe controller (note: chart name changed to kserve-resources)
 # However, please use existing chart name(kserve) for upgrade.
 helm upgrade kserve oci://ghcr.io/kserve/charts/kserve-resources \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace
 
 # 2. Upgrade LocalModel controller
 helm upgrade -i kserve-localmodel-resources oci://ghcr.io/kserve/charts/kserve-localmodel-resources \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace
 
 # 3. (Optional if using llmisvc) Upgrade LLMIsvc controller
 # IMPORTANT: Set createSharedResources=false to avoid conflicts
 helm upgrade -i kserve-llmisvc-resources oci://ghcr.io/kserve/charts/kserve-llmisvc-resources \
-  --version v0.21.0 \
+  --version <TARGET_VERSION> \
   --namespace kserve \
   --create-namespace \
   --set kserve.createSharedResources=false
