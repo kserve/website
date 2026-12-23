@@ -695,6 +695,102 @@ The `--return_raw_logits` flag is particularly useful for:
 3. **Model calibration**: Analyzing and adjusting the model's confidence calibration
 4. **Academic research**: Preserving all numerical information from the model for research purposes
 
+### Return Offset Mapping
+
+:::note
+Offset mapping is available in KServe v0.18 and later.
+:::
+
+Token predictions are returned per token, not per word, so they do not show which part of the input text each prediction refers to. Add the `--return_offsets_mapping` argument to also return the start and end character position of each token. This is useful for named entity recognition (NER) and other span extraction tasks, such as highlighting entities in the original text.
+
+The model must have a fast tokenizer. If it does not, requests fail with the error `return_offsets_mapping requires a fast tokenizer (tokenizers backend).`
+
+```yaml
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: huggingface-bert-with-offsets
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: huggingface
+      protocolVersion: v2
+      args:
+        - --model_name=bert
+        - --backend=huggingface
+        - --disable_lower_case
+        - --return_offsets_mapping
+      storageUri: "hf://dslim/bert-base-NER"
+      resources:
+        limits:
+          cpu: "1"
+          memory: 2Gi
+          nvidia.com/gpu: "1"
+        requests:
+          cpu: "1"
+          memory: 2Gi
+          nvidia.com/gpu: "1"
+```
+
+Send the same request as in the [V2 protocol example](#perform-model-inference-with-v2-protocol). The response contains an additional output named `offset_mapping`:
+
+```json
+{
+  "model_name": "bert",
+  "model_version": null,
+  "id": "3117e54b-8a6a-4072-9d87-6d7bdfe05eed",
+  "parameters": null,
+  "outputs": [
+    {
+      "name": "output-0",
+      "shape": [2, 1, 11],
+      "datatype": "INT64",
+      "parameters": null,
+      "data": [0, 0, 0, 0, 3, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 7, 0]
+    },
+    {
+      "name": "offset_mapping",
+      "shape": [2, 11, 2],
+      "datatype": "INT64",
+      "parameters": null,
+      "data": [
+        0, 0, 0, 2, 3, 7, 8, 10, 11, 19, 20, 23, 24, 25, 26, 30, 31, 33, 34, 40, 0, 0,
+        0, 0, 0, 2, 3, 7, 8, 10, 11, 15, 16, 19, 20, 21, 22, 26, 27, 29, 30, 35, 0, 0
+      ]
+    }
+  ]
+}
+```
+
+The shape of `offset_mapping` is `[batch size, sequence length, 2]`, and `data` is flattened. The last dimension holds the start (inclusive) and end (exclusive) character positions of the token in the input text. Special tokens and padding have the offset `(0, 0)`.
+
+This example uses the offsets to extract the entity tokens from the input text:
+
+```python
+import numpy as np
+
+texts = ["My name is Wolfgang and I live in Berlin", "My name is Lisa and I live in Paris"]
+tag_map = {0: "O", 1: "B-MISC", 2: "I-MISC", 3: "B-PER", 4: "I-PER", 5: "B-ORG", 6: "I-ORG", 7: "B-LOC", 8: "I-LOC"}
+
+# Assuming 'result' contains the model response
+outputs = {output["name"]: output for output in result["outputs"]}
+offsets = np.array(outputs["offset_mapping"]["data"]).reshape(outputs["offset_mapping"]["shape"])
+predictions = np.array(outputs["output-0"]["data"]).reshape(offsets.shape[:2])
+
+for text, tags, spans in zip(texts, predictions, offsets):
+    for tag, (start, end) in zip(tags, spans):
+        if start != end and tag != 0:  # Skip special tokens and non-entities
+            print(f"{text[start:end]}: {tag_map[tag]} ({start}-{end})")
+```
+
+```
+Wolfgang: B-PER (11-19)
+Berlin: B-LOC (34-40)
+Lisa: B-PER (11-15)
+Paris: B-LOC (30-35)
+```
+
 ## Troubleshooting
 If you encounter issues during deployment or inference, consider the following:
 
