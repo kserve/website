@@ -221,9 +221,11 @@ For `token_classification` tasks, the runtime can use tokenizer-provided offset 
 
 - Offset mappings provide the start and end character positions of each token in the original string.
 - This is useful for named entity recognition (NER) and other span-based token classification tasks.
-- If the tokenizer does not support offset mappings, accurate character-level span alignment may not be available.
+- If the model does not have a fast tokenizer, requests fail with the error `return_offsets_mapping requires a fast tokenizer (tokenizers backend).`
 
 Enable this behavior using the `--return_offsets_mapping` runtime argument. It is recommended to use tokenizers that support `return_offsets_mapping=True` for accurate results.
+
+For the response format and an example, see [Return Offset Mapping](../predictive-inference/frameworks/huggingface/token-classification/token-classification.md#return-offset-mapping).
 
 ### vLLM Specific Configuration
 
