@@ -33,11 +33,11 @@ To implement a `Transformer`, derive from the base `Model` class and overwrite t
 
 ```python
 import argparse
-from kserve import Model, ModelServer, model_server, InferInput, InferRequest, logging
+from kserve import ModelServer, model_server, InferInput, InferRequest, InferResponse, logging
 from typing import Dict
 from PIL import Image
 import torchvision.transforms as transforms
-import logging
+import numpy as np
 import io
 import base64
 import kserve
@@ -115,8 +115,8 @@ class ImageTransformer(kserve.Model):
         ]
         infer_request = InferRequest(model_name=self.name, infer_inputs=infer_inputs)
         return infer_request
-   
-     def postprocess(self, infer_response: InferResponse, headers: Dict[str, str] = None,
+
+    def postprocess(self, infer_response: InferResponse, headers: Dict[str, str] = None,
         response_headers: Dict[str, str] = None,
     ) -> InferResponse:
         # Example for custom response headers
@@ -162,11 +162,13 @@ Pass `predictor_headers` to your HTTP client's request. Use the same helper for 
 For a single model, create a transformer object and register it to the model server:
 
 ```python
+parser = argparse.ArgumentParser(parents=[model_server.parser])
+args, _ = parser.parse_known_args()
+
 if __name__ == "__main__":
     if args.configure_logging:
         logging.configure_logging(args.log_config_file)  # Configure kserve and uvicorn logger
-    model = ImageTransformer(args.model_name, predictor_host=args.predictor_host,
-                             protocol=args.protocol)
+    model = ImageTransformer(args.model_name)
     ModelServer().start(models=[model])
 ```
 
@@ -176,10 +178,9 @@ For multiple models, if they can share the same transformer, register the same t
 if __name__ == "__main__":
     if args.configure_logging:
         logging.configure_logging(args.log_config_file)  # Configure kserve and uvicorn logger
-    for model_name in model_names:
-        transformer = ImageTransformer(model_name, predictor_host=args.predictor_host)
-        models.append(transformer)
-    kserve.ModelServer().start(models=models)
+    model_names = ["model-a", "model-b"]  # Replace with the names of your models
+    models = [ImageTransformer(model_name) for model_name in model_names]
+    ModelServer().start(models=models)
 ```
 
 ### Configuring Logger for Serving Runtime
