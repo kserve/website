@@ -733,7 +733,13 @@ spec:
           nvidia.com/gpu: "1"
 ```
 
-Send the same request as in the [V2 protocol example](#perform-model-inference-with-v2-protocol). The response contains an additional output named `offset_mapping`:
+After the InferenceService is ready, point `SERVICE_HOSTNAME` to it:
+
+```bash
+SERVICE_HOSTNAME=$(kubectl get inferenceservice huggingface-bert-with-offsets -o jsonpath='{.status.url}' | cut -d "/" -f 3)
+```
+
+Then send the same `curl` request as in the [V2 protocol example](#perform-model-inference-with-v2-protocol). The response contains an additional output named `offset_mapping`:
 
 ```json
 {
