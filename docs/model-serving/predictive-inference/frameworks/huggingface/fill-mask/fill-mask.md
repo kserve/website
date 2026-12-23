@@ -294,7 +294,7 @@ In this output, the keys are token IDs from the model's vocabulary (e.g., "2003"
 
 ### Return Logits
 
-To get the raw logits from the model, you can use the `--return_logits` flag:
+To get the raw logits from the model, you can use the `--return_raw_logits` flag:
 
 ```yaml
 apiVersion: serving.kserve.io/v1beta1
@@ -310,7 +310,7 @@ spec:
       args:
         - --model_name=bert
         - --backend=huggingface
-        - --return_logits
+        - --return_raw_logits
       storageUri: "hf://google-bert/bert-base-uncased"
       resources:
         limits:
@@ -323,7 +323,7 @@ spec:
           nvidia.com/gpu: "1"
 ```
 
-With the `--return_logits` flag, the response will include the raw logits (unnormalized prediction scores) for the masked token positions:
+With the `--return_raw_logits` flag, the response will include the raw logits (unnormalized prediction scores) for the masked token positions:
 
 ```json
 {
