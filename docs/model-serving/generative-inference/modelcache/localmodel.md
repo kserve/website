@@ -18,15 +18,16 @@ This feature introduces the following custom resources:
 - `LocalModelNode` - Tracks the status of the models cached on a given local node
 
 In this guide, we demonstrate how you can cache models using Kubernetes nodes' local disk NVMe volumes from the Hugging Face hub.
+Starting with KServe v0.22, a `LocalModelNamespaceCache` can also import a model once onto a [shared PVC](#shared-pvc-import) instead of copying it to each node.
 
 ## Prerequisites
 
 - A Kubernetes cluster with [KServe installed](../../../getting-started/quickstart-guide.md)
 - Administrator access to the cluster
-- Nodes with NVMe storage available
+- Nodes with NVMe storage available (node-local mode only)
 - Access to [Hugging Face hub](https://huggingface.co/) (and a token if working with gated models)
-- [Storage class](https://kubernetes.io/docs/concepts/storage/storage-classes/) that supports local volumes (`local-storage`)
-- Sufficient disk space for model caching on nodes
+- [Storage class](https://kubernetes.io/docs/concepts/storage/storage-classes/) that supports local volumes (`local-storage`) and sufficient node disk (node-local mode only)
+- An RWX-capable StorageClass and a pre-created PVC (shared-PVC mode only)
 
 ## Enable Local Model Cache
 
@@ -55,9 +56,9 @@ localModel: |-
 
 Before creating a `LocalModelCache` or `LocalModelNamespaceCache` resource, you need to configure credentials so that download jobs can access the model repository (e.g., a gated Hugging Face model or a private S3 bucket).
 
-Download jobs run in the namespace configured by the `jobNamespace` value in the `inferenceservice-config` ConfigMap (default: `kserve-localmodel-jobs`).
+For `nodeGroups` caches, download jobs run in the namespace configured by the `jobNamespace` value in the `inferenceservice-config` ConfigMap (default: `kserve-localmodel-jobs`). Shared-PVC import Jobs instead run in the cache's own namespace.
 
-Regardless of which credential option you use, Secrets and ServiceAccounts must exist in this download job namespace. The controller injects credentials from that namespace into download jobs at runtime.
+Secrets and ServiceAccounts must exist in the namespace where the Job runs. For shared-PVC imports, this includes the `imagePullSecrets` secret used for OCI sources.
 
 KServe provides two ways to configure download credentials. Both are fully supported and can coexist.
 
@@ -458,7 +459,7 @@ that restricts cached models to `InferenceService` resources within the same nam
 |---|---|---|
 | **Scope** | Cluster-scoped | Namespace-scoped |
 | **Availability** | Any `InferenceService` in the cluster | Only `InferenceService` resources in the same namespace |
-| **Spec fields** | `sourceModelUri`, `modelSize`, `nodeGroups`, `serviceAccountName`, `storage` | Same as `LocalModelCache` |
+| **Spec fields** | `sourceModelUri`, `modelSize`, `nodeGroups`, `serviceAccountName`, `storage`, `imagePullSecrets` | `sourceModelUri`, `modelSize`, exactly one of `nodeGroups` or `pvcRef`, `serviceAccountName`, `storage`, `imagePullSecrets` |
 | **Resolution priority** | Checked after namespace cache | Checked first for matching `InferenceService` |
 
 :::info[Resolution order]
@@ -467,7 +468,7 @@ When an `InferenceService` requests a model, KServe checks for a matching `Local
 
 ### Create a `LocalModelNamespaceCache`
 
-The spec fields are the same as `LocalModelCache`. The resource is created in the target namespace:
+For node-local caching, use `nodeGroups` as with `LocalModelCache`. The resource is created in the target namespace:
 
 ```yaml title="local-model-namespace-cache.yaml"
 apiVersion: serving.kserve.io/v1alpha1
@@ -483,9 +484,64 @@ spec:
   serviceAccountName: hf-downloader
 ```
 
+### Shared PVC import
+
+Starting with KServe v0.22, `LocalModelNamespaceCache` can import a model once onto a pre-created ReadWriteMany (RWX) PVC. Serving replicas then mount the same copy read-only, without per-node fan-out. This mode is unavailable on the cluster-scoped `LocalModelCache`.
+
+Set exactly one of `spec.nodeGroups` and `spec.pvcRef`. The referenced PVC must already exist in the cache's namespace, use `Filesystem` volume mode, include `ReadWriteMany`, and request at least `spec.modelSize` of storage. `pvcRef` is immutable. KServe does not modify or delete the user-owned PVC or its model data when the cache is deleted.
+
+Replace `nfs-csi` with an RWX-capable StorageClass available in your cluster:
+
+```yaml title="shared-pvc-cache.yaml"
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shared-models
+  namespace: my-team
+spec:
+  accessModes: [ReadWriteMany]
+  volumeMode: Filesystem
+  storageClassName: nfs-csi
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelNamespaceCache
+metadata:
+  name: opt-125m
+  namespace: my-team
+spec:
+  sourceModelUri: hf://facebook/opt-125m
+  modelSize: 1Gi
+  pvcRef: shared-models
+```
+
+Apply the PVC and cache. Wait for `kubectl get localmodelnamespacecache opt-125m -n my-team -o yaml` to report `status.conditions` with `type: Ready`, `status: "True"`, and `reason: ImportSucceeded`. Then create the `InferenceService` with the matching `storageUri`:
+
+```yaml title="inferenceservice-shared-pvc.yaml"
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: opt-125m
+  namespace: my-team
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: huggingface
+      storageUri: hf://facebook/opt-125m
+```
+
+The import Job is named `<cache>-import` (long names are hashed) in the cache's namespace. Only one Job runs at a time. Failed Jobs are retained; delete a failed Job to retry. Recreating the PVC with the same name but a new UID triggers a fresh import. If a completed Job is deleted while consumers still use the cache or Pods still mount the PVC, `Ready` becomes `False` with reason `ReimportBlocked` until those consumers and Pods are gone.
+
+The `Ready` condition can also report `PVCNotFound`, `PVCTerminating`, `UnsupportedVolumeMode`, `UnsupportedAccessMode`, `InsufficientCapacity`, `DestinationConflict`, `ImportPending`, `ImportRunning`, `ImportFailed`, `ImportCredentialError`, or `ImportJobConflict`. After success, `status.sharedPVCImport` records the PVC UID and completion time; `status.copies.total` is `1`, and `status.nodeStatus` is empty.
+
+For a shared-PVC import, resolve `serviceAccountName`, `storage`, and `imagePullSecrets` in the cache's namespace, not `localModel.jobNamespace`. The import Job's `fsGroup` comes from `localModel.sharedPVCImportFSGroup` in `inferenceservice-config` (default `1000`), independently of the node-local `localModel.fsGroup`. If namespace admission assigns the group, such as an OpenShift SCC, unset this key; with Helm use `--set kserve.localmodel.sharedPVCImportFSGroup=null`. Changes to this setting affect newly created Jobs only.
+
 ### Check the `LocalModelNamespaceCache` Status
 
-Status reporting works the same as `LocalModelCache`:
+For node-local caches, status reporting works the same as `LocalModelCache`:
 
 ```bash
 kubectl get localmodelnamespacecache meta-llama3-8b-instruct -n my-team -oyaml
@@ -590,5 +646,6 @@ In this guide, you've learned how to:
 6. Check the status of cached models
 7. Deploy an `InferenceService` that uses the locally cached model
 8. Use `LocalModelNamespaceCache` for namespace-scoped model caching with multi-tenancy isolation
+9. Import once to a shared RWX PVC with `LocalModelNamespaceCache.spec.pvcRef`
 
-This approach significantly improves startup time for `InferenceService` by having models pre-downloaded and cached on local node storage, especially beneficial for large language models where download times can be substantial.
+Both storage modes let `InferenceService` use a model imported before serving starts. Choose node-local copies for local disk access or a shared PVC for one copy across replicas.
