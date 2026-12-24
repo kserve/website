@@ -478,10 +478,6 @@
     {
       "type": "category",
       "label": "Developer Guide",
-      "link": {
-        "type": "doc",
-        "id": "developer-guide/index"
-      },
       "items": [
         "developer-guide/index",
         "developer-guide/contribution",
