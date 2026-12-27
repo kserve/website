@@ -518,7 +518,7 @@ status:
     - type: PresetsCombined
       status: "False"
       reason: "ConfigNotFound"
-      message: "LLMInferenceServiceConfig 'team-overrides' not found in namespaces [ml-team, kserve-system]"
+      message: 'LLMInferenceServiceConfig "team-overrides" not found in namespaces [ml-team kserve-system]; available configs: [ml-team/team-defaults kserve-system/kserve-config-llm-decode-template ...]'
       lastTransitionTime: "2025-06-02T14:05:00Z"
       observedGeneration: 4
     - type: WorkloadsReady
@@ -592,7 +592,7 @@ kubectl get llmisvc <name> -o jsonpath='{range .status.conditions[*]}{.type}={.s
 ### Step 2: Follow the False branch
 
 **PresetsCombined=False:**
-- `ConfigNotFound` - check that the referenced config exists: `kubectl get llminferenceserviceconfig <name> -n <namespace>`
+- `ConfigNotFound` - compare the missing name with the configs listed in the message. The list is from the last reconcile. To see the current configs: `kubectl get llminferenceserviceconfig -n <namespace>`
 - `CombineBaseError` - review the message for conflicting fields, check `spec.baseRefs`
 
 **WorkloadsReady=False** - check which workload sub-condition is False, then use `status.workloads` to find the resource:
