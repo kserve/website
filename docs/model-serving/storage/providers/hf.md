@@ -134,7 +134,7 @@ spec:
       - name: STORAGE_IGNORE_PATTERNS
         value: '["*.onnx", "onnx/*", "flax_model*", "tf_model*", "rust_model*"]'
   supportedUriFormats:
-    - prefix: hf://
+    - prefix: hf://nomic-ai/nomic-embed-text-v1.5
   workloadType: initContainer
 ---
 apiVersion: serving.kserve.io/v1beta1
@@ -152,9 +152,12 @@ spec:
 
 :::note
 
-Give the `ClusterStorageContainer` its own name, and select it with
-`storageContainerName`. Don't edit the `default` `ClusterStorageContainer`: it handles
-every other storage URI format.
+Scope `supportedUriFormats` to the model URI, not to all of `hf://`. When two
+`ClusterStorageContainer` resources match the same URI, KServe doesn't guarantee which one
+it uses, so a broad `hf://` matcher could apply these patterns to other `InferenceService`
+resources. `storageContainerName` makes this one the choice for the example workload; the
+selected `ClusterStorageContainer` must still support the URI. Don't edit the `default`
+`ClusterStorageContainer`: it handles every other storage URI format.
 
 :::
 
