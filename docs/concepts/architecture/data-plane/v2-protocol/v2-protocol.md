@@ -534,7 +534,37 @@ Content-Length: <aa>
 The V2 Protocol supports extensions for additional functionality:
 
 - [Binary Tensor Data Extension](./binary-tensor-data-extension.md) - For high-performance data transfer
-- Other extensions may be proposed separately
+- [Model Repository Extension](#model-repository-extension) - Load and unload models on a running server
+
+### Model Repository Extension
+
+Use this optional extension to load a model from the server's configured repository
+or unload it when you have finished serving requests. Check that your runtime
+supports model management and that its configuration allows explicit model control.
+
+| Operation | HTTP/REST endpoint | gRPC method |
+|-----------|--------------------|-------------|
+| Load | `POST /v2/repository/models/<model_name>/load` | `RepositoryModelLoad` |
+| Unload | `POST /v2/repository/models/<model_name>/unload` | `RepositoryModelUnload` |
+
+For example, set `SERVER_URL` to the inference server's base URL and replace
+`iris` with a model name from its repository. Load the model and check its
+readiness before sending inference requests.
+
+```bash
+curl --fail -X POST "$SERVER_URL/v2/repository/models/iris/load"
+curl --fail "$SERVER_URL/v2/models/iris/ready"
+```
+
+After traffic to the model has stopped, unload it from the server.
+
+```bash
+curl --fail -X POST "$SERVER_URL/v2/repository/models/iris/unload"
+```
+
+For gRPC, set the `model_name` field in `RepositoryModelLoadRequest` or
+`RepositoryModelUnloadRequest` and call the corresponding method on
+`inference.GRPCInferenceService`. Use `ModelReady` to check readiness after loading.
 
 ## Next Steps
 
