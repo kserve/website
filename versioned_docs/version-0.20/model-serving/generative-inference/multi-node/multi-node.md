@@ -276,7 +276,7 @@ envsubst < download-model-to-pvc.yaml | kubectl create -f -
 Apply the ServingRuntime configuration. Replace %TBD% with the path to your ServingRuntime YAML.
 
 ```bash
-kubectl apply -f https://github.com/kserve/kserve/blob/master/config/runtimes/kserve-huggingfaceserver-multinode.yaml
+kubectl apply -f https://raw.githubusercontent.com/kserve/kserve/master/config/runtimes/kserve-huggingfaceserver-multinode.yaml
 ```
 
 ### 4. Deploy the model 
