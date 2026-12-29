@@ -6,6 +6,8 @@ description: A guide to setting up multi-node and multi-GPU inference with Huggi
 
 This guide provides step-by-step instructions on setting up multi-node and multi-GPU inference using Hugging Face's vLLM Serving Runtime. Before proceeding, please ensure you meet the following prerequisites and understand the limitations of this setup.
 
+This runtime uses Ray. To run vLLM across nodes without it, see [Multi-node inference without Ray](#multi-node-inference-without-ray).
+
 ## Prerequisites
 - **Kubernetes Cluster**: Ensure you have a Kubernetes cluster set up with at least two nodes.
 - **KServe Installed**: [KServe must be installed](../../../getting-started/quickstart-guide.md) in your cluster.
@@ -462,3 +464,205 @@ curl http://localhost:8080/openai/v1/chat/completions \
 }    
 ```
 :::
+
+## Multi-node inference without Ray
+
+By default, KServe calculates the multi-node layout for a Ray cluster. Since KServe v0.18, a `ServingRuntime` can instead use vLLM's `mp` (multiprocessing) executor, which runs across nodes without Ray.
+
+KServe does not include a runtime for this mode, and `kserve-huggingfaceserver-multinode` does not work with it. You need a `ServingRuntime` that starts vLLM directly, using vLLM v0.11.1 or later.
+
+### Select the executor backend
+
+Set the `multinode/executor-backend` annotation to `mp` under `spec.annotations` of the `ServingRuntime` or `ClusterServingRuntime`:
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha1
+kind: ClusterServingRuntime
+metadata:
+  name: vllm-multinode-mp
+spec:
+  annotations:
+    multinode/executor-backend: mp
+```
+
+KServe does not read this annotation from `metadata.annotations` or from the `InferenceService`. If it is missing or has any other value, KServe uses the Ray calculation.
+
+The annotation only changes how KServe calculates pods and GPUs. The container commands in the runtime must still start vLLM with the matching options.
+
+| | Ray (default) | `mp` |
+|---|---|---|
+| Number of pods, including the head | Calculated from the total GPU count and the GPUs requested per pod | `pipelineParallelSize` |
+| GPUs per pod | Taken from the container resources, or calculated from the total | `tensorParallelSize` |
+
+For example, `pipelineParallelSize: 2` and `tensorParallelSize: 8` create one head pod and one worker pod with 8 GPUs each. In `mp` mode, KServe sets the GPU requests and limits from `tensorParallelSize` and overwrites any GPU count in the container resources.
+
+### Values available to the containers
+
+KServe creates a headless service for the head pod and another for the worker pods. Both publish pod addresses before the pods are ready, so the pods can find each other during startup. KServe sets these environment variables:
+
+| Variable | Container | Value |
+|---|---|---|
+| `PIPELINE_PARALLEL_SIZE` | Head and worker | `workerSpec.pipelineParallelSize`, which is the number of pods in `mp` mode |
+| `TENSOR_PARALLEL_SIZE` | Head and worker | `workerSpec.tensorParallelSize`, which is the number of GPUs per pod in `mp` mode |
+| `MODEL_NAME` | Head | Name of the `InferenceService` |
+| `HEAD_SVC` | Worker | Headless service of the head pod, such as `llama3-mp-head-1` |
+| `WORKER_SVC` | Worker | Headless service of the worker pods, such as `llama3-mp-workers-1` |
+
+The number at the end of each service name is the generation of the `InferenceService`, so it changes when you update the spec. Use the variables instead of fixed names.
+
+### Create the ServingRuntime
+
+vLLM needs the address of the head pod and a different `--node-rank` for every pod. The head uses rank 0. Worker pods have no fixed order, so each worker in this example waits until `WORKER_SVC` lists all the workers, sorts their addresses, and uses its own position as its rank.
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha1
+kind: ClusterServingRuntime
+metadata:
+  name: vllm-multinode-mp
+spec:
+  annotations:
+    multinode/executor-backend: mp
+  supportedModelFormats:
+    - name: vLLM
+      version: "1"
+  containers:
+    - name: kserve-container
+      image: vllm/vllm-openai:v0.31.0
+      command:
+        - bash
+        - -c
+        - |
+          exec vllm serve /mnt/models \
+            --port 8080 \
+            --served-model-name "${MODEL_NAME}" \
+            --distributed-executor-backend mp \
+            --tensor-parallel-size "${TENSOR_PARALLEL_SIZE}" \
+            --pipeline-parallel-size "${PIPELINE_PARALLEL_SIZE}" \
+            --nnodes "${PIPELINE_PARALLEL_SIZE}" \
+            --node-rank 0 \
+            --master-addr "${POD_IP}"
+      env:
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+      resources:
+        requests:
+          cpu: "2"
+          memory: 6Gi
+        limits:
+          cpu: "4"
+          memory: 12Gi
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        failureThreshold: 60
+        periodSeconds: 30
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+  volumes:
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 3Gi
+  workerSpec:
+    pipelineParallelSize: 2
+    tensorParallelSize: 1
+    containers:
+      - name: worker-container
+        image: vllm/vllm-openai:v0.31.0
+        command:
+          - bash
+          - -c
+          - |
+            lookup() { getent ahostsv4 "$1" | awk '{print $1}' | sort -u; }
+
+            # Wait for the head address and for every worker address.
+            while true; do
+              HEAD_IP=$(lookup "${HEAD_SVC}")
+              WORKER_IPS=$(lookup "${WORKER_SVC}")
+              WORKER_COUNT=$(echo "${WORKER_IPS}" | grep -c .)
+              if [ -n "${HEAD_IP}" ] && [ "${WORKER_COUNT}" -eq "$((PIPELINE_PARALLEL_SIZE - 1))" ]; then
+                break
+              fi
+              echo "Waiting for the head and worker addresses"
+              sleep 5
+            done
+
+            # The first address in the sorted list gets rank 1, the second gets rank 2, and so on.
+            NODE_RANK=$(echo "${WORKER_IPS}" | grep -nxF "${POD_IP}" | cut -d: -f1)
+
+            exec vllm serve /mnt/models \
+              --headless \
+              --distributed-executor-backend mp \
+              --tensor-parallel-size "${TENSOR_PARALLEL_SIZE}" \
+              --pipeline-parallel-size "${PIPELINE_PARALLEL_SIZE}" \
+              --nnodes "${PIPELINE_PARALLEL_SIZE}" \
+              --node-rank "${NODE_RANK}" \
+              --master-addr "${HEAD_IP}"
+        env:
+          - name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+        resources:
+          requests:
+            cpu: "2"
+            memory: 6Gi
+          limits:
+            cpu: "4"
+            memory: 12Gi
+        volumeMounts:
+          - name: shm
+            mountPath: /dev/shm
+    volumes:
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 3Gi
+```
+
+Adjust the CPU, memory, shared memory and startup probe values for your model. If you add vLLM engine options such as `--max-model-len`, add them to both commands. The lookup in this example uses IPv4 addresses.
+
+:::note
+Worker ranks depend on the pod addresses. With more than one worker, a replacement pod can change the order, so restart the head and all the workers together if a worker pod is replaced.
+:::
+
+### Deploy the InferenceService
+
+The [restrictions](#restrictions) for multi-node inference also apply to this mode. This example uses the PVC from [the steps above](#1-create-a-persistent-volume-claim-pvc) and runs the model on two pods with one GPU each:
+
+```yaml
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: llama3-mp
+  annotations:
+    serving.kserve.io/deploymentMode: Standard
+    serving.kserve.io/autoscalerClass: none
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: vllm-multinode-mp
+      storageUri: pvc://llama-3-8b-pvc/hf/8b_instruction_tuned
+    workerSpec:
+      pipelineParallelSize: 2
+      tensorParallelSize: 1
+```
+
+Check that the head and worker pods are running and that both headless services exist:
+
+```bash
+kubectl get pods -l serving.kserve.io/inferenceservice=llama3-mp
+kubectl get services -l multinode/role
+```
+
+Workers run vLLM with `--headless`, so they do not serve HTTP. Send requests to the `InferenceService` or to port 8080 of the head pod. This runtime serves the OpenAI API under `/v1`, not `/openai/v1`.
