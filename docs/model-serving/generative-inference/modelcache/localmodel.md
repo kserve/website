@@ -561,6 +561,146 @@ spec:
 
 The node agent uses a hash of the `sourceModelUri` to determine the physical storage folder on the node. If multiple cache resources (cluster-scoped or namespace-scoped) point to the same `sourceModelUri`, they share the same physical folder on disk. This avoids redundant downloads while correctly tracking status for each cache resource independently.
 
+## Deploy LLMInferenceService using the LocalModelCache
+
+
+Starting with KServe v0.19, `LLMInferenceService` supports `LocalModelCache` and `LocalModelNamespaceCache`. This allows LLM workloads to use models already downloaded to local persistent storage instead of downloading the same model again when a workload starts.
+
+The integration uses the existing cache resources and automatically resolves matching caches for an `LLMInferenceService`.
+
+### How LocalModelCache integration works
+
+When local model caching is enabled in the `inferenceservice-config` ConfigMap, the mutating webhook checks for a matching cache whenever an `LLMInferenceService` is created or updated.
+
+For a cache to be selected:
+
+- The URI specified in `spec.model.uri` must match the cache's `sourceModelUri` or identify a subdirectory within it.
+- If the `serving.kserve.io/nodegroup` annotation is specified, its value must match one of the cache's configured `nodeGroups`. If it is not specified, KServe uses the first configured node group when resolving the node-local PVC.
+- A `LocalModelNamespaceCache` can be used only by an `LLMInferenceService` in the same namespace.
+
+When a matching cache is found, the webhook automatically adds internal labels and annotations to the `LLMInferenceService`:
+
+| Metadata | Purpose |
+|---|---|
+| `internal.serving.kserve.io/localmodel` label | Identifies the matching cache |
+| `internal.serving.kserve.io/localmodel-namespace` label | Identifies the namespace of a namespace-scoped cache |
+| `internal.serving.kserve.io/localmodel-sourceuri` annotation | Records the original model URI |
+| `internal.serving.kserve.io/localmodel-pvc-name` annotation | Records the PVC used by the cache |
+
+For a cluster-scoped `LocalModelCache`, the namespace label is not required.
+
+These fields are managed by KServe. Users do not need to add them manually.
+
+A matching `LocalModelNamespaceCache` is preferred over a cluster-scoped `LocalModelCache` for workloads in its namespace.
+
+### How the cached model is used
+
+After a matching cache is identified, the LLMInferenceService controller resolves the cache reference and determines the PVC containing the model.
+
+During workload reconciliation, the controller uses a PVC URI to configure the workload's model storage instead of downloading the model from its original source URI. For example, a source URI such as:
+
+`hf://my-org/my-model`
+
+is resolved to a PVC URI in the following format:
+
+`pvc://<cached-pvc>/models/<storage-key>/`
+
+Here, `<cached-pvc>` is the PVC associated with the matching cache, and `<storage-key>` is derived from the original model URI.
+
+The original `spec.model.uri` remains unchanged in the `LLMInferenceService` resource. The resolved PVC URI is used internally when configuring the workload.
+
+The same resolution process applies to LoRA adapter model URIs when they match cache resources. Each adapter can use its own cache.
+
+### Metadata propagation and cache deletion
+
+
+KServe propagates the relevant LocalModelCache metadata to the pod templates created for an LLMInferenceService.
+
+This applies to workloads managed through both Deployments and LeaderWorkerSets. Propagating this metadata allows the workload components to identify and use the cached model correctly.
+
+KServe also protects caches from being deleted while they are referenced by active LLMInferenceServices.
+
+When a deletion is requested:
+
+- KServe checks the cache status for LLMInferenceServices that reference the cache.
+- If an LLMInferenceService still references the cache, the deletion is rejected.
+- The cache can be deleted after the referencing LLMInferenceService no longer depends on it.
+
+This protection applies to both cluster-scoped `LocalModelCache` and namespace-scoped `LocalModelNamespaceCache` resources.
+Deletion validation relies on the cache status being up to date. A newly created LLMInferenceService might not appear in the cache status until reconciliation has run.
+
+### Example: LLMInferenceService with LocalModelCache
+
+The following example uses a cluster-scoped `LocalModelCache` to serve a model that has already been downloaded to local storage.
+
+The model URI in the `LLMInferenceService` must match the cache's `sourceModelUri` or identify a subdirectory within it.
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: llm-localmodelcache
+spec:
+  model:
+    uri: hf://my-org/my-model
+---
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelCache
+metadata:
+  name: my-model-cache
+spec:
+  sourceModelUri: hf://my-org/my-model
+  modelSize: 10Gi
+  nodeGroups:
+    - workers
+```
+
+In this example:
+
+- `LocalModelCache` downloads and stores the model on the nodes in the `workers` node group.
+- The `LLMInferenceService` references the same model URI.
+- KServe automatically identifies the matching cache and configures the workload to use the cached model.
+
+
+
+### Example: LLMInferenceService with LocalModelNamespaceCache
+
+Use `LocalModelNamespaceCache` when the cached model should only be accessible to workloads in a particular namespace.
+
+The following example creates a namespace-scoped cache and an `LLMInferenceService` in the same namespace.
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: llm-localmodelnamespacecache
+  namespace: team-a
+spec:
+  model:
+    uri: hf://my-org/my-model
+---
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelNamespaceCache
+metadata:
+  name: my-model-cache
+  namespace: team-a
+spec:
+  sourceModelUri: hf://my-org/my-model
+  modelSize: 10Gi
+  nodeGroups:
+    - workers
+```
+
+In this example:
+
+- The cache is created in the `team-a` namespace.
+- The `LLMInferenceService` is deployed in the same namespace.
+- The model URI matches the cache's `sourceModelUri`.
+- KServe automatically identifies the namespace-scoped cache and configures the workload to use the cached model.
+
+A `LocalModelNamespaceCache` cannot be used by an `LLMInferenceService` in another namespace.
+
+
 ## Troubleshooting
 If you encounter issues with the model cache or download jobs, check the following:
 - **Init:OOMKilled**: This indicates that the storage initializer exceeded the memory limits. You can try increasing the memory limits in the `ClusterStorageContainer`.
@@ -570,6 +710,7 @@ If you encounter issues with the model cache or download jobs, check the followi
 ```bash
 kubectl logs job/<job-name> -n kserve-localmodel-jobs
 ```
+
 - Ensure PVCs are bound correctly and have sufficient storage capacity.
 - **Duplicate download jobs**: If the download job completes but a new one keeps getting created, the `local.path` in your `LocalModelNodeGroup` likely does not match the DaemonSet's `hostPath`. The agent checks for models at its own `hostPath` mount and will keep scheduling new jobs if it cannot find the downloaded files. See the [warning above](#create-the-localmodelnodegroup) for how to verify and align these paths.
 - **Permission denied errors**: If download jobs or the storage-initializer fail with permission errors (e.g., `mkdir: permission denied` or `group is not 1000`), your host directory likely has incorrect ownership. Kubernetes `hostPath` volumes do not respect `fsGroup` settings. Ensure the target directory on the host is owned by UID/GID 1000:
