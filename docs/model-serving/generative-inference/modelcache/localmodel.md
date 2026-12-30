@@ -1,4 +1,4 @@
----
+﻿---
 title: Model Cache
 description: Improve InferenceService startup time by caching models locally on Kubernetes nodes
 ---
@@ -609,7 +609,7 @@ Here, `<cached-pvc>` is the PVC associated with the matching cache, and `<storag
 
 The original `spec.model.uri` remains unchanged in the `LLMInferenceService` resource. The resolved PVC URI is used internally when configuring the workload.
 
-The same resolution process applies to LoRA adapter model URIs when they match cache resources. Each adapter can use its own cache.
+Starting with KServe v0.21, the same resolution process applies to LoRA adapter model URIs when they match cache resources. Each adapter can use its own cache.
 
 ### Metadata propagation and cache deletion
 
@@ -636,14 +636,6 @@ The following example uses a cluster-scoped `LocalModelCache` to serve a model t
 The model URI in the `LLMInferenceService` must match the cache's `sourceModelUri` or identify a subdirectory within it.
 
 ```yaml
-apiVersion: serving.kserve.io/v1alpha2
-kind: LLMInferenceService
-metadata:
-  name: llm-localmodelcache
-spec:
-  model:
-    uri: hf://my-org/my-model
----
 apiVersion: serving.kserve.io/v1alpha1
 kind: LocalModelCache
 metadata:
@@ -653,6 +645,18 @@ spec:
   modelSize: 10Gi
   nodeGroups:
     - workers
+```
+
+Wait for the cache download to complete before creating the `LLMInferenceService`.
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: llm-localmodelcache
+spec:
+  model:
+    uri: hf://my-org/my-model
 ```
 
 In this example:
@@ -670,15 +674,6 @@ Use `LocalModelNamespaceCache` when the cached model should only be accessible t
 The following example creates a namespace-scoped cache and an `LLMInferenceService` in the same namespace.
 
 ```yaml
-apiVersion: serving.kserve.io/v1alpha2
-kind: LLMInferenceService
-metadata:
-  name: llm-localmodelnamespacecache
-  namespace: team-a
-spec:
-  model:
-    uri: hf://my-org/my-model
----
 apiVersion: serving.kserve.io/v1alpha1
 kind: LocalModelNamespaceCache
 metadata:
@@ -689,6 +684,19 @@ spec:
   modelSize: 10Gi
   nodeGroups:
     - workers
+```
+
+Wait for the cache download to complete before creating the `LLMInferenceService` in the same namespace.
+
+```yaml
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: llm-localmodelnamespacecache
+  namespace: team-a
+spec:
+  model:
+    uri: hf://my-org/my-model
 ```
 
 In this example:
