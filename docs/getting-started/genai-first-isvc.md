@@ -38,10 +38,15 @@ Do not deploy `InferenceServices` in control plane namespaces (i.e. namespaces w
 
 :::
 
-<Tabs>
-<TabItem value="kubectl" label="Apply from stdin" default>
+Pick **GPU** if your cluster nodes have an NVIDIA GPU, or **CPU** for a local cluster (Kind/Minikube/MicroK8s) without one. CPU inference is slower, but a 0.5B model like this one runs fine on it — KServe selects the CPU image automatically when no GPU is requested. See the [text generation guide](../model-serving/generative-inference/tasks/text-generation/text-generation.md) for the CPU options in more detail.
 
-```yaml
+<Tabs groupId="hardware">
+<TabItem value="gpu" label="GPU" default>
+
+<Tabs groupId="apply-gpu">
+<TabItem value="kubectl" label="Apply from stdin">
+
+```bash
 kubectl apply -n kserve-test -f - <<EOF
 apiVersion: "serving.kserve.io/v1beta1"
 kind: "InferenceService"
@@ -94,6 +99,85 @@ spec:
           memory: 4Gi
           nvidia.com/gpu: "1"
 ```
+</TabItem>
+</Tabs>
+
+</TabItem>
+<TabItem value="cpu" label="CPU">
+
+<Tabs groupId="apply-cpu">
+<TabItem value="kubectl" label="Apply from stdin">
+
+```bash
+kubectl apply -n kserve-test -f - <<EOF
+apiVersion: "serving.kserve.io/v1beta1"
+kind: "InferenceService"
+metadata:
+  name: "qwen-llm"
+  namespace: kserve-test
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: huggingface
+      args:
+        - --model_name=qwen
+        - --dtype=bfloat16
+        - --max-model-len=2048
+      storageUri: "hf://Qwen/Qwen2.5-0.5B-Instruct"
+      env:
+        - name: VLLM_CPU_KVCACHE_SPACE
+          value: "4"
+        - name: VLLM_CPU_OMP_THREADS_BIND
+          value: "auto"
+        - name: VLLM_ENABLE_V1_MULTIPROCESSING
+          value: "0"
+      resources:
+        limits:
+          cpu: "8"
+          memory: 16Gi
+        requests:
+          cpu: "4"
+          memory: 8Gi
+EOF
+```
+</TabItem>
+<TabItem value="yaml" label="Yaml">
+
+```yaml
+apiVersion: "serving.kserve.io/v1beta1"
+kind: "InferenceService"
+metadata:
+  name: "qwen-llm"
+  namespace: kserve-test
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: huggingface
+      args:
+        - --model_name=qwen
+        - --dtype=bfloat16
+        - --max-model-len=2048
+      storageUri: "hf://Qwen/Qwen2.5-0.5B-Instruct"
+      env:
+        - name: VLLM_CPU_KVCACHE_SPACE
+          value: "4"
+        - name: VLLM_CPU_OMP_THREADS_BIND
+          value: "auto"
+        - name: VLLM_ENABLE_V1_MULTIPROCESSING
+          value: "0"
+      resources:
+        limits:
+          cpu: "8"
+          memory: 16Gi
+        requests:
+          cpu: "4"
+          memory: 8Gi
+```
+</TabItem>
+</Tabs>
+
 </TabItem>
 </Tabs>
 
