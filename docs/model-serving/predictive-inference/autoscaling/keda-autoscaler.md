@@ -221,14 +221,16 @@ spec:
             metric:
               backend: "prometheus"
               serverAddress: "http://prometheus.istio-system.svc.cluster.local:9090"
-              query: vllm:num_requests_running
+              query: sum(vllm:num_requests_running{namespace="default", pod=~"huggingface-fbopt-predictor-.*"})
               authModes: "bearer" # optional for secure access
             authenticationRef:    # optional for secure access
               name: keda-prom-creds
             target:
-              type: Value
-              value: "2"
+              type: AverageValue
+              averageValue: "2"
 ```
+
+The query wraps the metric in `sum(...)` scoped to this service's pods: the raw metric returns one series per pod, and KEDA's Prometheus scaler accepts only a single series, so without `sum(...)` the metric becomes invalid as soon as a second pod is scraped and the replica count stops updating. Adjust the `namespace` and `pod` selectors if you deploy the service under a different name or namespace, and note the `AverageValue` target, which compares the summed requests against 2 per replica.
 
 Apply the InferenceService:
 
