@@ -73,7 +73,7 @@ The setup leverages KServe with KEDA for autoscaling based on custom Prometheus 
 
 In this example, we'll demonstrate how to set up an InferenceService that automatically scales based on real-time LLM workload. Using the `serving.kserve.io/autoscalerClass: "keda"` annotation, our example shows how to configure KServe to use KEDA instead of the standard HPA autoscaler. 
 
-We've set scaling boundaries from 1 to 5 replicas and configured Prometheus to track the `vllm:num_requests_running` metric for our LLM server. This example uses a target value of 2 concurrent requests per pod—when this threshold is exceeded, the system automatically scales. 
+We've set scaling boundaries from 1 to 5 replicas and configured Prometheus to track the `vllm:num_requests_running` metric for our LLM server. This example uses a target value of 2 concurrent requests per pod—when this threshold is exceeded, the system automatically scales. The query wraps the metric in `sum(...)` scoped to this service's pods: the raw metric returns one series per pod, and KEDA's Prometheus scaler accepts only a single series, so without `sum(...)` the metric becomes invalid as soon as a second pod is scraped and the replica count stops updating. Adjust the `namespace` and `pod` selectors if you deploy the service under a different name or namespace, and note the `AverageValue` target, which compares the summed requests against 2 per replica.
 
 To illustrate how scaling works: if our LLM receives 6 concurrent requests with our target of 2 requests per pod, the system will scale to 3 replicas to handle the load efficiently.
 
@@ -118,10 +118,10 @@ spec:
             metric:
               backend: "prometheus"
               serverAddress: "http://prometheus.istio-system.svc.cluster.local:9090"
-              query: vllm:num_requests_running
+              query: sum(vllm:num_requests_running{namespace="default", pod=~"huggingface-qwen-predictor-.*"})
             target:
-              type: Value
-              value: "2"
+              type: AverageValue
+              averageValue: "2"
 ```
 
 :::tip[Expected Output]
